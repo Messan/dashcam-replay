@@ -3,14 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../build_info.dart';
-import '../config.dart';
 import '../settings/app_settings.dart';
 import 'app_colors.dart';
-import 'format.dart';
 import 'widgets/okatana_mark.dart';
 
-/// Settings. For now only the time-button behaviour is configurable; buffer
-/// length, resolution, etc. come in Phase 3.
+/// Settings: time buttons, recording, display, about.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key, required this.settings});
 
@@ -60,8 +57,30 @@ class SettingsScreen extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.history),
               title: const Text('Buffer length'),
-              trailing: Text(formatClock(AppConfig.maxBuffer)),
-              subtitle: const Text('Adjustable in a later version'),
+              subtitle: const Text(
+                'How far back you can go. Longer uses more storage '
+                '(memory in the browser: about 20 MB per minute).',
+              ),
+              trailing: _Choice<int>(
+                value: settings.bufferLength.inMinutes,
+                values: AppSettings.bufferChoices,
+                label: (m) => '$m min',
+                onChanged: settings.setBufferMinutes,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.high_quality_outlined),
+              title: const Text('Video quality'),
+              subtitle: const Text(
+                '1080p is sharper (licence plates) but makes bigger files '
+                'and a warmer phone.',
+              ),
+              trailing: _Choice<VideoQuality>(
+                value: settings.quality,
+                values: VideoQuality.values,
+                label: (q) => '${q.lines}p',
+                onChanged: settings.setQuality,
+              ),
             ),
             SwitchListTile(
               secondary: Icon(
@@ -73,6 +92,26 @@ class SettingsScreen extends StatelessWidget {
               ),
               value: settings.recordSound,
               onChanged: settings.setRecordSound,
+            ),
+            const _Section('Display'),
+            SwitchListTile(
+              secondary: const Icon(Icons.screen_lock_landscape_outlined),
+              title: const Text('Always landscape'),
+              subtitle: const Text(
+                'For a phone mounted sideways. Phone app only.',
+              ),
+              value: settings.orientation == ScreenOrientation.landscape,
+              onChanged: (on) => settings.setOrientation(
+                  on ? ScreenOrientation.landscape : ScreenOrientation.auto),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.light_mode_outlined),
+              title: const Text('Keep screen on'),
+              subtitle: const Text(
+                'The screen stays on while the live view is shown.',
+              ),
+              value: settings.keepScreenOn,
+              onChanged: settings.setKeepScreenOn,
             ),
             const _Section('About'),
             const Padding(
@@ -214,6 +253,41 @@ class _TaglineState extends State<_Tagline> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A small drop-down button showing the current choice (e.g. "2 min").
+///
+/// FLUTTER CONCEPT: generic widget (`<T>`)
+/// The same widget works for numbers (minutes) and enums (quality): `T` is
+/// the type of the values, chosen where it is used.
+class _Choice<T> extends StatelessWidget {
+  const _Choice({
+    super.key,
+    required this.value,
+    required this.values,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final T value;
+  final List<T> values;
+  final String Function(T) label;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButton<T>(
+      value: value,
+      underline: const SizedBox(),
+      items: [
+        for (final v in values)
+          DropdownMenuItem(value: v, child: Text(label(v))),
+      ],
+      onChanged: (v) {
+        if (v != null) onChanged(v);
+      },
     );
   }
 }

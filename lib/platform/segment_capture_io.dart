@@ -8,8 +8,9 @@ import '../recording/segment.dart';
 /// Phones: stop + restart the camera plugin's recorder every [segmentLength].
 /// Simple, but a few hundred milliseconds are lost at each restart.
 ///
-/// The sound is chosen when the [controller] is created (`enableAudio`),
-/// so [audio] is not used here.
+/// The sound and quality are chosen when the [controller] is created
+/// (`enableAudio`, resolution preset), so [audio] and [lines] are not used
+/// here.
 ///
 /// Records until [stopSignal] completes, calling [onSegment] for each file.
 Future<void> recordSegments({
@@ -17,6 +18,7 @@ Future<void> recordSegments({
   required Duration segmentLength,
   required Future<void> stopSignal,
   required bool audio,
+  required int lines,
   required void Function(bool withSound, CaptureZoom? zoom) onStarted,
   required void Function(Segment segment) onSegment,
 }) async {

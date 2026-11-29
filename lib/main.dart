@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'clips/clip_store.dart';
@@ -32,7 +33,7 @@ class DashcamApp extends StatefulWidget {
 
 class _DashcamAppState extends State<DashcamApp> {
   late final RingBuffer _buffer = RingBuffer(
-    maxDuration: AppConfig.maxBuffer,
+    maxDuration: widget.settings.bufferLength,
     // When a segment falls out of the buffer, free its file / memory.
     onEvict: (segment) => deleteSegmentFile(segment.path),
   );
@@ -50,7 +51,32 @@ class _DashcamAppState extends State<DashcamApp> {
   )..load();
 
   @override
+  void initState() {
+    super.initState();
+    widget.settings.addListener(_applySettings);
+    _applySettings();
+  }
+
+  /// Settings that act outside the recorder (which follows them itself).
+  void _applySettings() {
+    final settings = widget.settings;
+    _buffer.maxDuration = settings.bufferLength;
+    // FLUTTER CONCEPT: SystemChrome
+    // Talks to the phone's system UI. An empty list means "any
+    // orientation"; browsers ignore it.
+    SystemChrome.setPreferredOrientations(
+      settings.orientation == ScreenOrientation.landscape
+          ? const [
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ]
+          : const [],
+    );
+  }
+
+  @override
   void dispose() {
+    widget.settings.removeListener(_applySettings);
     _recorder.stop();
     _clips.dispose();
     _buffer.clear();

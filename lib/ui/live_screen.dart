@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../clips/clip_store.dart';
 import '../config.dart';
@@ -47,13 +48,30 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     widget.recorder.start();
+    widget.recorder.addListener(_updateWakelock);
+    widget.settings.addListener(_updateWakelock);
     // Redraw every second so the clock and buffer counter tick.
     // `setState` tells Flutter "my data changed, call build() again".
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
   }
 
+  /// Keeps the screen on while recording, if the setting asks for it
+  /// (a dashcam is watched without touching the phone).
+  bool _wakelockOn = false;
+  void _updateWakelock() {
+    final on = widget.settings.keepScreenOn &&
+        widget.recorder.status == RecorderStatus.recording;
+    if (on == _wakelockOn) return;
+    _wakelockOn = on;
+    // Not available everywhere (old browsers): just ignore.
+    WakelockPlus.toggle(enable: on).catchError((_) {});
+  }
+
   @override
   void dispose() {
+    widget.recorder.removeListener(_updateWakelock);
+    widget.settings.removeListener(_updateWakelock);
+    if (_wakelockOn) WakelockPlus.disable().catchError((_) {});
     _clock?.cancel();
     _noticeTimer?.cancel();
     super.dispose();
@@ -123,10 +141,10 @@ class _LiveScreenState extends State<LiveScreen> {
           [widget.recorder, widget.buffer, widget.clips, widget.settings]),
       builder: (context, _) {
         final now = DateTime.now();
+        final maxBuffer = widget.buffer.maxDuration;
         var available = widget.buffer.available(now);
-        if (available > AppConfig.maxBuffer) available = AppConfig.maxBuffer;
-        final fill =
-            available.inMilliseconds / AppConfig.maxBuffer.inMilliseconds;
+        if (available > maxBuffer) available = maxBuffer;
+        final fill = available.inMilliseconds / maxBuffer.inMilliseconds;
         final recording = widget.recorder.status == RecorderStatus.recording;
         final saving = widget.clips.pendingCount > 0;
         final saveMode =
@@ -163,7 +181,7 @@ class _LiveScreenState extends State<LiveScreen> {
                       HudPill(
                         child: Text(
                           'Buffer ${formatClock(available)} / '
-                          '${formatClock(AppConfig.maxBuffer)}',
+                          '${formatClock(maxBuffer)}',
                         ),
                       ),
                       if (saving)

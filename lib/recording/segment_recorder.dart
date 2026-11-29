@@ -102,6 +102,7 @@ class SegmentRecorder extends ChangeNotifier {
   // The settings the current recording was started with.
   bool? _startedSound;
   String? _startedCamera;
+  VideoQuality? _startedQuality;
 
   RecorderStatus _status = RecorderStatus.idle;
   RecorderStatus get status => _status;
@@ -124,6 +125,7 @@ class SegmentRecorder extends ChangeNotifier {
     _setStatus(RecorderStatus.starting);
     _startedSound = settings.recordSound;
     _startedCamera = settings.camera;
+    _startedQuality = settings.quality;
     if (useNative) return _startNative();
     try {
       final cameras = await availableCameras();
@@ -139,9 +141,12 @@ class SegmentRecorder extends ChangeNotifier {
           orElse: () => _switchable.first,
         ),
       );
+      final preset = settings.quality == VideoQuality.hd1080
+          ? ResolutionPreset.veryHigh
+          : ResolutionPreset.high;
       var controller = CameraController(
         camera,
-        ResolutionPreset.high,
+        preset,
         // iPhone app: the plugin records the sound itself. (The browser
         // records with its own stream, see segment_capture_web.dart.)
         enableAudio: settings.recordSound && !kIsWeb,
@@ -152,8 +157,8 @@ class SegmentRecorder extends ChangeNotifier {
         if (!controller.enableAudio) rethrow;
         // Microphone refused: record the images only.
         await controller.dispose();
-        controller = CameraController(camera, ResolutionPreset.high,
-            enableAudio: false);
+        controller =
+            CameraController(camera, preset, enableAudio: false);
         await controller.initialize();
       }
       await controller.prepareForVideoRecording();
@@ -175,6 +180,7 @@ class SegmentRecorder extends ChangeNotifier {
         segmentLength: segmentLength,
         facing: settings.camera == 'front' ? 'front' : 'back',
         audio: settings.recordSound,
+        lines: settings.quality.lines,
         onSegment: buffer.add,
         onRotation: (degrees) {
           _displayRotation = degrees;
@@ -226,6 +232,7 @@ class SegmentRecorder extends ChangeNotifier {
         segmentLength: segmentLength,
         stopSignal: _stopSignal!.future,
         audio: settings.recordSound,
+        lines: settings.quality.lines,
         onStarted: (withSound, zoom) {
           _soundOn = withSound;
           _zoomControl = zoom;
@@ -257,7 +264,8 @@ class SegmentRecorder extends ChangeNotifier {
   void _onSettingsChanged() {
     if (_status != RecorderStatus.recording || _restarting != null) return;
     if (settings.recordSound == _startedSound &&
-        settings.camera == _startedCamera) {
+        settings.camera == _startedCamera &&
+        settings.quality == _startedQuality) {
       return;
     }
     _restarting = () async {

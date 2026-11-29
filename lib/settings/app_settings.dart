@@ -10,22 +10,56 @@ enum TimeButtonAction {
   replay,
 }
 
+/// Recording resolution.
+enum VideoQuality {
+  /// 1280×720: less heat, battery and storage (default).
+  hd720(720, 'HD 720p'),
+
+  /// 1920×1080: sharper (licence plates), bigger files, warmer phone.
+  hd1080(1080, 'Full HD 1080p');
+
+  const VideoQuality(this.lines, this.label);
+
+  /// Height in pixels of a landscape image.
+  final int lines;
+  final String label;
+}
+
+/// How the screen follows the phone.
+enum ScreenOrientation {
+  /// Follows the phone (portrait and landscape).
+  auto,
+
+  /// Always landscape, for a phone mounted sideways on the windscreen.
+  landscape,
+}
+
 /// User settings, remembered between launches.
 ///
 /// `shared_preferences` is a small key/value store: Android/iOS preferences
 /// on the phone, `localStorage` in the browser.
 class AppSettings extends ChangeNotifier {
-  AppSettings._(
-      this._prefs, this._timeButtonAction, this._recordSound, this._camera);
+  AppSettings._(this._prefs);
 
   static const _kTimeButtonAction = 'timeButtonAction';
   static const _kRecordSound = 'recordSound';
   static const _kCamera = 'camera';
+  static const _kBufferMinutes = 'bufferMinutes';
+  static const _kQuality = 'quality';
+  static const _kOrientation = 'orientation';
+  static const _kKeepScreenOn = 'keepScreenOn';
+
+  /// The buffer lengths offered (minutes).
+  static const bufferChoices = [2, 5, 10];
 
   final SharedPreferences? _prefs;
-  TimeButtonAction _timeButtonAction;
-  bool _recordSound;
+  TimeButtonAction _timeButtonAction = TimeButtonAction.saveClip;
+  bool _recordSound = false;
   String? _camera;
+  int _bufferMinutes = 2;
+  VideoQuality _quality = VideoQuality.hd720;
+  ScreenOrientation _orientation = ScreenOrientation.auto;
+  bool _keepScreenOn = true;
 
   TimeButtonAction get timeButtonAction => _timeButtonAction;
 
@@ -37,23 +71,40 @@ class AppSettings extends ChangeNotifier {
   /// the camera's name elsewhere. Null: the back camera.
   String? get camera => _camera;
 
+  /// How much history the ring buffer keeps.
+  Duration get bufferLength => Duration(minutes: _bufferMinutes);
+
+  VideoQuality get quality => _quality;
+
+  ScreenOrientation get orientation => _orientation;
+
+  /// Keep the screen from turning off while the live view is shown.
+  bool get keepScreenOn => _keepScreenOn;
+
   static Future<AppSettings> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getString(_kTimeButtonAction);
-      final action = TimeButtonAction.values.firstWhere(
-        (a) => a.name == stored,
-        orElse: () => TimeButtonAction.saveClip,
-      );
-      return AppSettings._(
-        prefs,
-        action,
-        prefs.getBool(_kRecordSound) ?? false,
-        prefs.getString(_kCamera),
-      );
+      T byName<T extends Enum>(List<T> values, String key, T fallback) {
+        final stored = prefs.getString(key);
+        return values.firstWhere((v) => v.name == stored,
+            orElse: () => fallback);
+      }
+
+      final minutes = prefs.getInt(_kBufferMinutes);
+      return AppSettings._(prefs)
+        .._timeButtonAction = byName(TimeButtonAction.values,
+            _kTimeButtonAction, TimeButtonAction.saveClip)
+        .._recordSound = prefs.getBool(_kRecordSound) ?? false
+        .._camera = prefs.getString(_kCamera)
+        .._bufferMinutes = bufferChoices.contains(minutes) ? minutes! : 2
+        .._quality =
+            byName(VideoQuality.values, _kQuality, VideoQuality.hd720)
+        .._orientation = byName(
+            ScreenOrientation.values, _kOrientation, ScreenOrientation.auto)
+        .._keepScreenOn = prefs.getBool(_kKeepScreenOn) ?? true;
     } catch (_) {
       // Storage unavailable (e.g. private browsing): use defaults.
-      return AppSettings._(null, TimeButtonAction.saveClip, false, null);
+      return AppSettings._(null);
     }
   }
 
@@ -73,5 +124,29 @@ class AppSettings extends ChangeNotifier {
     _camera = value;
     notifyListeners();
     await _prefs?.setString(_kCamera, value);
+  }
+
+  Future<void> setBufferMinutes(int value) async {
+    _bufferMinutes = value;
+    notifyListeners();
+    await _prefs?.setInt(_kBufferMinutes, value);
+  }
+
+  Future<void> setQuality(VideoQuality value) async {
+    _quality = value;
+    notifyListeners();
+    await _prefs?.setString(_kQuality, value.name);
+  }
+
+  Future<void> setOrientation(ScreenOrientation value) async {
+    _orientation = value;
+    notifyListeners();
+    await _prefs?.setString(_kOrientation, value.name);
+  }
+
+  Future<void> setKeepScreenOn(bool value) async {
+    _keepScreenOn = value;
+    notifyListeners();
+    await _prefs?.setBool(_kKeepScreenOn, value);
   }
 }

@@ -45,6 +45,7 @@ class MainActivity : FlutterActivity() {
                     val segmentMs = call.argument<Number>("segmentMs")?.toLong() ?: 5000L
                     val facing = call.argument<String>("facing") ?: "back"
                     val audio = call.argument<Boolean>("audio") ?: false
+                    val lines = call.argument<Number>("lines")?.toInt() ?: 720
                     val wanted = if (audio) {
                         arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
                     } else {
@@ -68,6 +69,7 @@ class MainActivity : FlutterActivity() {
                             segmentMs,
                             facing,
                             withAudio,
+                            lines,
                             onReady = { info -> result.success(info) },
                             onError = { message -> result.error("camera", message, null) },
                         )

@@ -11,10 +11,20 @@ import 'segment_timeline.dart';
 /// (with `ListenableBuilder`) rebuild automatically. It's built into Flutter,
 /// so we don't need any extra state-management package.
 class RingBuffer extends ChangeNotifier implements SegmentTimeline {
-  RingBuffer({required this.maxDuration, required this.onEvict});
+  RingBuffer({required Duration maxDuration, required this.onEvict})
+      // ignore: prefer_initializing_formals (the public name reads better)
+      : _maxDuration = maxDuration;
 
-  /// How much history to keep.
-  final Duration maxDuration;
+  Duration _maxDuration;
+
+  /// How much history to keep (a setting: it can change at any time).
+  Duration get maxDuration => _maxDuration;
+  set maxDuration(Duration value) {
+    if (value == _maxDuration) return;
+    _maxDuration = value;
+    _trim();
+    notifyListeners();
+  }
 
   /// Called when a segment is dropped, so its file can be deleted.
   final void Function(Segment segment) onEvict;

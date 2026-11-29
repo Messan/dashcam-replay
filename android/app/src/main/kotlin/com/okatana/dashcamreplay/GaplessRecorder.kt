@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.util.Size
 import android.view.Surface
 import io.flutter.view.TextureRegistry
@@ -135,6 +136,8 @@ class GaplessRecorder(
         facing: String,
         /** Also record the microphone (permission already granted). */
         withAudio: Boolean,
+        /** 720 or 1080: height of the (landscape) video. */
+        lines: Int,
         onReady: (Map<String, Any?>) -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -192,7 +195,9 @@ class GaplessRecorder(
             val size = chooseSize(
                 map.getOutputSizes(SurfaceTexture::class.java),
                 map.getOutputSizes(MediaCodec::class.java),
+                lines,
             )
+            Log.i(TAG, "camera $id: ${lines}p requested, recording ${size.width}x${size.height}")
 
             // Encoder: H.264, fed directly by the camera through a Surface.
             val fmt = MediaFormat.createVideoFormat(
@@ -202,7 +207,8 @@ class GaplessRecorder(
                     MediaFormat.KEY_COLOR_FORMAT,
                     MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
                 )
-                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+                // 4 Mbit/s in 720p, 8 in 1080p (more pixels need more data).
+                setInteger(MediaFormat.KEY_BIT_RATE, if (size.height >= 1080) 8_000_000 else 4_000_000)
                 setInteger(MediaFormat.KEY_FRAME_RATE, 30)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) // a keyframe every second
             }
@@ -678,10 +684,10 @@ class GaplessRecorder(
         main.post { emit(event) }
     }
 
-    /** The largest 16:9 size up to 1280x720 supported by both outputs. */
-    private fun chooseSize(preview: Array<Size>, encoder: Array<Size>): Size {
+    /** The largest 16:9 size up to [lines] (720 or 1080) supported by both outputs. */
+    private fun chooseSize(preview: Array<Size>, encoder: Array<Size>, lines: Int): Size {
         val common = preview.filter { it in encoder }
-        val max = 1280 * 720
+        val max = (lines * 16 / 9) * lines
         fun area(s: Size) = s.width * s.height
         return common.filter { it.width * 9 == it.height * 16 && area(it) <= max }
             .maxByOrNull(::area)
@@ -693,5 +699,6 @@ class GaplessRecorder(
     private companion object {
         /** True once old segment files were deleted, for this app process. */
         var cleanedUp = false
+        const val TAG = "GaplessRecorder"
     }
 }

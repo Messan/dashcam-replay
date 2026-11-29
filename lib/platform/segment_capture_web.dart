@@ -37,6 +37,7 @@ Future<void> recordSegments({
   required Duration segmentLength,
   required Future<void> stopSignal,
   required bool audio,
+  required int lines,
   required void Function(bool withSound, CaptureZoom? zoom) onStarted,
   required void Function(Segment segment) onSegment,
 }) async {
@@ -44,11 +45,11 @@ Future<void> recordSegments({
   web.MediaStream stream;
   var withSound = audio;
   try {
-    stream = await _openStream(label, audio: audio);
+    stream = await _openStream(label, audio: audio, lines: lines);
   } catch (_) {
     if (!audio) rethrow;
     // Microphone refused or missing: record the images only.
-    stream = await _openStream(label, audio: false);
+    stream = await _openStream(label, audio: false, lines: lines);
     withSound = false;
   }
   final mimeType = _pickMimeType(withSound);
@@ -190,9 +191,9 @@ CaptureZoom? _zoomOf(web.MediaStream stream, CameraController controller) {
 }
 
 /// Opens the camera shown in the preview (matched by its label), in 720p
-/// like `ResolutionPreset.high`, with or without the microphone.
+/// or 1080p ([lines]), with or without the microphone.
 Future<web.MediaStream> _openStream(String cameraLabel,
-    {required bool audio}) async {
+    {required bool audio, required int lines}) async {
   final devices = web.window.navigator.mediaDevices;
   String? deviceId;
   for (final d in (await devices.enumerateDevices().toDart).toDart) {
@@ -201,8 +202,8 @@ Future<web.MediaStream> _openStream(String cameraLabel,
   final constraints = {
     'audio': audio,
     'video': {
-      'width': {'ideal': 1280},
-      'height': {'ideal': 720},
+      'width': {'ideal': lines * 16 ~/ 9},
+      'height': {'ideal': lines},
       if (deviceId != null) 'deviceId': {'exact': deviceId},
     },
   }.jsify()! as web.MediaStreamConstraints;

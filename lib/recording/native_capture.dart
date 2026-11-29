@@ -82,6 +82,7 @@ class NativeCapture {
     required Duration segmentLength,
     required String facing,
     required bool audio,
+    required int lines,
     required void Function(Segment segment) onSegment,
     required void Function(int degrees) onRotation,
     required void Function(String message) onError,
@@ -110,6 +111,7 @@ class NativeCapture {
         'segmentMs': segmentLength.inMilliseconds,
         'facing': facing,
         'audio': audio,
+        'lines': lines,
       },
     );
     if (info == null) throw PlatformException(code: 'camera');

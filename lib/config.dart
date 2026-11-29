@@ -1,12 +1,9 @@
 /// Central place for the app's tunable values.
 ///
-/// They are compile-time constants for now; in Phase 3 they become user
-/// settings on the Settings screen.
+/// User-adjustable values (buffer length, quality...) live in
+/// `lib/settings/app_settings.dart`.
 class AppConfig {
   AppConfig._(); // Not meant to be instantiated.
-
-  /// How much history the ring buffer keeps.
-  static const Duration maxBuffer = Duration(minutes: 2);
 
   /// Length of each recorded file. Shorter = finer rewind steps but more
   /// small gaps between files (Phase 1 limitation, fixed in Phase 2).
