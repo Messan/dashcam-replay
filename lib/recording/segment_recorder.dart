@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../platform/segment_capture.dart';
 import '../settings/app_settings.dart';
+import 'capture_zoom.dart';
 import 'native_capture.dart';
 import 'ring_buffer.dart';
 
@@ -67,6 +68,36 @@ class SegmentRecorder extends ChangeNotifier {
   /// True while the sound is actually recorded (the microphone may have
   /// been refused even though the setting is on).
   bool get soundOn => _soundOn;
+
+  CaptureZoom? _zoomControl;
+  double _zoom = 1;
+
+  /// The zoom buttons to show (among 0.5x, 1x, 2x), depending on what the
+  /// camera can do. Empty when it cannot zoom.
+  List<double> get zoomLevels {
+    final z = _zoomControl;
+    if (z == null) return const [];
+    final levels = [
+      for (final level in const [0.5, 1.0, 2.0])
+        if (level >= z.min - 0.01 && level <= z.max + 0.01) level,
+    ];
+    return levels.length > 1 ? levels : const [];
+  }
+
+  /// Current zoom (1.0 = normal).
+  double get zoom => _zoom;
+
+  Future<void> setZoom(double value) async {
+    final z = _zoomControl;
+    if (z == null) return;
+    _zoom = value;
+    notifyListeners();
+    try {
+      await z.set(value);
+    } catch (_) {
+      // Ignore: the camera keeps its previous zoom.
+    }
+  }
 
   // The settings the current recording was started with.
   bool? _startedSound;
@@ -156,6 +187,11 @@ class SegmentRecorder extends ChangeNotifier {
       _displayRotation = started.displayRotation;
       _facings = started.facings;
       _soundOn = started.audio;
+      _zoomControl = CaptureZoom(
+        min: started.zoomMin,
+        max: started.zoomMax,
+        set: native.setZoom,
+      );
       _setStatus(RecorderStatus.recording);
     } on PlatformException catch (e) {
       await native.stop();
@@ -178,6 +214,8 @@ class SegmentRecorder extends ChangeNotifier {
     await _controller?.dispose();
     _controller = null;
     _soundOn = false;
+    _zoomControl = null;
+    _zoom = 1;
     if (_status != RecorderStatus.error) _setStatus(RecorderStatus.idle);
   }
 
@@ -188,8 +226,9 @@ class SegmentRecorder extends ChangeNotifier {
         segmentLength: segmentLength,
         stopSignal: _stopSignal!.future,
         audio: settings.recordSound,
-        onStarted: (withSound) {
+        onStarted: (withSound, zoom) {
           _soundOn = withSound;
+          _zoomControl = zoom;
           notifyListeners();
         },
         onSegment: buffer.add,

@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:camera/camera.dart';
 import 'package:web/web.dart' as web;
 
+import '../recording/capture_zoom.dart';
 import '../recording/segment.dart';
 
 /// How long two consecutive recorders run together. It only has to cover
@@ -35,7 +37,7 @@ Future<void> recordSegments({
   required Duration segmentLength,
   required Future<void> stopSignal,
   required bool audio,
-  required void Function(bool withSound) onStarted,
+  required void Function(bool withSound, CaptureZoom? zoom) onStarted,
   required void Function(Segment segment) onSegment,
 }) async {
   final label = controller.description.name;
@@ -50,7 +52,7 @@ Future<void> recordSegments({
     withSound = false;
   }
   final mimeType = _pickMimeType(withSound);
-  onStarted(withSound);
+  onStarted(withSound, _zoomOf(stream, controller));
 
   var stopped = false;
   unawaited(stopSignal.then((_) => stopped = true));
@@ -152,6 +154,39 @@ class _Take {
       duration: end.difference(start),
     );
   }
+}
+
+/// Zoom of the recording stream, if the browser supports it (Safari on
+/// iPhone, Chrome on Android; not computer webcams). The preview is a
+/// separate stream of the same camera: it is zoomed too.
+CaptureZoom? _zoomOf(web.MediaStream stream, CameraController controller) {
+  final track = stream.getVideoTracks().toDart.first;
+  // DART/JS CONCEPT: js_interop_unsafe
+  // `zoom` is too new for the typed browser API of package:web, so it is
+  // read by name, like `capabilities.zoom` in JavaScript.
+  final range = (track.getCapabilities() as JSObject)['zoom'];
+  if (range == null || !range.isA<JSObject>()) return null;
+  final min = (range as JSObject)['min'];
+  final max = range['max'];
+  if (min == null || max == null) return null;
+  return CaptureZoom(
+    min: (min as JSNumber).toDartDouble,
+    max: (max as JSNumber).toDartDouble,
+    set: (value) async {
+      await track
+          .applyConstraints({
+            'advanced': [
+              {'zoom': value},
+            ],
+          }.jsify()! as web.MediaTrackConstraints)
+          .toDart;
+      try {
+        await controller.setZoomLevel(value);
+      } catch (_) {
+        // The preview stream cannot zoom: only the recording is zoomed.
+      }
+    },
+  );
 }
 
 /// Opens the camera shown in the preview (matched by its label), in 720p

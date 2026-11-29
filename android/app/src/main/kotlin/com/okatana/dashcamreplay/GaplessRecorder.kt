@@ -2,11 +2,14 @@ package com.okatana.dashcamreplay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
+import android.os.Build
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
 import android.hardware.display.DisplayManager
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -76,6 +79,14 @@ class GaplessRecorder(
     private var segmentLengthUs = 5_000_000L
     private var lastRotation = -1
     private var frontFacing = false
+
+    // Zoom. 1.0 = normal; below 1 = ultra-wide lens (some phones), above 1
+    // = closer. The capture request is kept to change the zoom later.
+    private var zoomMin = 1f
+    private var zoomMax = 1f
+    private var zoom = 1f
+    private var activeArray: Rect? = null
+    private var request: CaptureRequest.Builder? = null
 
     @Volatile private var stopped = false
     private var ready = false
@@ -162,6 +173,18 @@ class GaplessRecorder(
             sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
             realtimeClock = chars.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) ==
                 CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Android 11+: a zoom ratio; on phones with several back
+                // lenses it often goes below 1 (the ultra-wide one).
+                chars.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)?.let {
+                    zoomMin = it.lower
+                    zoomMax = it.upper
+                }
+            } else {
+                // Older: digital zoom only, by cropping the image.
+                zoomMax = chars.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f
+                activeArray = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+            }
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                 ?: throw IllegalStateException("Camera has no stream configuration.")
             val size = chooseSize(
@@ -207,6 +230,8 @@ class GaplessRecorder(
                 "facing" to if (frontFacing) "front" else "back",
                 "facings" to facings,
                 "audio" to audio,
+                "zoomMin" to zoomMin.toDouble(),
+                "zoomMax" to zoomMax.toDouble(),
             )
 
             context.getSystemService(DisplayManager::class.java)
@@ -259,11 +284,13 @@ class GaplessRecorder(
                         return
                     }
                     session = s
-                    val request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                    val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                         addTarget(preview)
                         addTarget(input)
-                    }.build()
-                    s.setRepeatingRequest(request, null, handler)
+                    }
+                    request = builder
+                    applyZoom(builder)
+                    s.setRepeatingRequest(builder.build(), null, handler)
                     onConfigured()
                 }
 
@@ -273,6 +300,35 @@ class GaplessRecorder(
             },
             handler,
         )
+    }
+
+    /** Changes the zoom while recording (clamped to what the camera can do). */
+    fun setZoom(value: Float) {
+        handler.post {
+            zoom = value.coerceIn(zoomMin, zoomMax)
+            val builder = request ?: return@post
+            val s = session ?: return@post
+            try {
+                applyZoom(builder)
+                s.setRepeatingRequest(builder.build(), null, handler)
+            } catch (e: Exception) {
+                report("Could not zoom: " + e.message)
+            }
+        }
+    }
+
+    private fun applyZoom(builder: CaptureRequest.Builder) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom)
+        } else {
+            val area = activeArray ?: return
+            // Keep the centre of the sensor, 1/zoom of its width and height.
+            val w = (area.width() / zoom).toInt()
+            val h = (area.height() / zoom).toInt()
+            val left = area.left + (area.width() - w) / 2
+            val top = area.top + (area.height() - h) / 2
+            builder.set(CaptureRequest.SCALER_CROP_REGION, Rect(left, top, left + w, top + h))
+        }
     }
 
     /** Opens the microphone and its AAC encoder; false if impossible. */
@@ -556,6 +612,7 @@ class GaplessRecorder(
             session = null
             camera = null
             encoder = null
+            request = null
             main.post {
                 context.getSystemService(DisplayManager::class.java)
                     .unregisterDisplayListener(displayListener)

@@ -40,6 +40,8 @@ class NativeStarted {
     required this.displayRotation,
     required this.facings,
     required this.audio,
+    required this.zoomMin,
+    required this.zoomMax,
   });
 
   final NativePreview preview;
@@ -53,6 +55,10 @@ class NativeStarted {
   /// True if the sound is recorded too (false if the microphone was
   /// refused or unavailable).
   final bool audio;
+
+  /// Zoom range of the camera (1.0 = normal).
+  final double zoomMin;
+  final double zoomMax;
 }
 
 /// Dart side of the gapless Android recorder
@@ -119,8 +125,13 @@ class NativeCapture {
       displayRotation: (info['displayRotation']! as num).toInt(),
       facings: (info['facings']! as List).cast<String>(),
       audio: info['audio']! as bool,
+      zoomMin: (info['zoomMin']! as num).toDouble(),
+      zoomMax: (info['zoomMax']! as num).toDouble(),
     );
   }
+
+  Future<void> setZoom(double value) =>
+      _methods.invokeMethod<void>('zoom', {'value': value});
 
   Future<void> stop() async {
     await _methods.invokeMethod<void>('stop');

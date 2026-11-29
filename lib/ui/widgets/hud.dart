@@ -179,3 +179,60 @@ class HudButton extends StatelessWidget {
     );
   }
 }
+
+/// Zoom choices stacked in a pill (0.5x, 1x, 2x), the current one
+/// highlighted, like a phone camera app.
+class ZoomButtons extends StatelessWidget {
+  const ZoomButtons({
+    super.key,
+    required this.levels,
+    required this.current,
+    required this.onSelected,
+  });
+
+  final List<double> levels;
+  final double current;
+  final ValueChanged<double> onSelected;
+
+  static String label(double level) =>
+      '${level == level.roundToDouble() ? level.toInt() : level}×';
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: AppColors.hudBackground,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        // Largest zoom on top.
+        children: [
+          for (final level in levels.reversed)
+            GestureDetector(
+              onTap: () => onSelected(level),
+              child: Container(
+                width: 40,
+                height: 40,
+                margin: const EdgeInsets.symmetric(vertical: 1),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: level == current ? Colors.white : Colors.transparent,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  label(level),
+                  style: TextStyle(
+                    color: level == current ? Colors.black : Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:camera/camera.dart';
 
+import '../recording/capture_zoom.dart';
 import '../recording/segment.dart';
 
 /// Phones: stop + restart the camera plugin's recorder every [segmentLength].
@@ -16,10 +17,20 @@ Future<void> recordSegments({
   required Duration segmentLength,
   required Future<void> stopSignal,
   required bool audio,
-  required void Function(bool withSound) onStarted,
+  required void Function(bool withSound, CaptureZoom? zoom) onStarted,
   required void Function(Segment segment) onSegment,
 }) async {
-  onStarted(controller.enableAudio);
+  CaptureZoom? zoom;
+  try {
+    zoom = CaptureZoom(
+      min: await controller.getMinZoomLevel(),
+      max: await controller.getMaxZoomLevel(),
+      set: controller.setZoomLevel,
+    );
+  } on CameraException {
+    // No zoom on this camera.
+  }
+  onStarted(controller.enableAudio, zoom);
   var stopped = false;
   unawaited(stopSignal.then((_) => stopped = true));
 

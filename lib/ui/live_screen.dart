@@ -240,6 +240,19 @@ class _LiveScreenState extends State<LiveScreen> {
                     ),
                   ),
                 ),
+              // Right side, above the camera switch: zoom (0.5x, 1x, 2x).
+              if (recording && widget.recorder.zoomLevels.isNotEmpty)
+                Positioned(
+                  right: 12,
+                  bottom: 134,
+                  child: SafeArea(
+                    child: ZoomButtons(
+                      levels: widget.recorder.zoomLevels,
+                      current: widget.recorder.zoom,
+                      onSelected: widget.recorder.setZoom,
+                    ),
+                  ),
+                ),
               // Bottom-right, above the mark: switch camera (back ↔ front).
               if (recording && widget.recorder.canSwitchCamera)
                 Positioned(

@@ -18,6 +18,12 @@ Phase 2: gapless recording.
 - Browser: two MediaRecorders overlapping by 0.5s
 - iPhone: still the camera plugin (small gap at each switch) until Phase 4
 
+Tester feedback round 1:
+- Fixed the very zoomed preview in phone browsers (iPhone)
+- Optional sound recording (Settings > Record sound, off by default)
+- Switch camera button (back / front), remembered
+- Zoom buttons 1x / 2x, plus 0.5x where the camera has an ultra-wide lens (Android)
+
 ## Run
 
 ```
@@ -34,7 +40,7 @@ flutter test tool/generate_icons_test.dart   # regenerate app icons from the mar
 |---|---|
 | `lib/recording/` | Segment recorder, ring buffer, Dart side of the native Android recorder |
 | `lib/clips/` | Saving and listing clips |
-| `lib/settings/` | User settings (time-button action) |
+| `lib/settings/` | User settings (time-button action, sound, camera) |
 | `lib/replay/` | Replay controller (plays segments in sequence) |
 | `lib/platform/` | Phone vs browser differences (files vs blob URLs, how segments are recorded) |
 | `lib/ui/` | Live and replay screens, HUD widgets |

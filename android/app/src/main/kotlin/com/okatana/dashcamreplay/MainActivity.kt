@@ -74,6 +74,12 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "zoom" -> {
+                    val value = call.argument<Number>("value")?.toFloat() ?: 1f
+                    recorder?.setZoom(value)
+                    result.success(null)
+                }
+
                 "stop" -> {
                     val r = recorder
                     recorder = null
