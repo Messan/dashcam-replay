@@ -1,0 +1,739 @@
+# Dashcam Replay — Technical architecture
+
+This document is for anyone who maintains the app or adds features to it.
+It explains **what each part does, why it was built that way, and how the
+parts talk to each other**. Flutter concepts are explained the first time
+they appear, so a developer new to Flutter can follow.
+
+Version described: 0.3.0.
+
+---
+
+## Table of contents
+
+1. [The app in one picture](#1-the-app-in-one-picture)
+2. [The core idea: a ring buffer of short files](#2-the-core-idea-a-ring-buffer-of-short-files)
+3. [Project layout](#3-project-layout)
+4. [Flutter basics used everywhere](#4-flutter-basics-used-everywhere)
+5. [Recording: one interface, three implementations](#5-recording-one-interface-three-implementations)
+6. [The Android native recorder (gapless)](#6-the-android-native-recorder-gapless)
+7. [Background recording on Android](#7-background-recording-on-android)
+8. [The browser recorder (overlapping recorders)](#8-the-browser-recorder-overlapping-recorders)
+9. [The ring buffer](#9-the-ring-buffer)
+10. [Replay](#10-replay)
+11. [Clips: saving and storage](#11-clips-saving-and-storage)
+12. [Exporting clips](#12-exporting-clips)
+13. [Settings](#13-settings)
+14. [The UI](#14-the-ui)
+15. [Platform differences at a glance](#15-platform-differences-at-a-glance)
+16. [Build, version and deployment](#16-build-version-and-deployment)
+17. [Tests and how to verify changes](#17-tests-and-how-to-verify-changes)
+18. [Recipes: adding common features](#18-recipes-adding-common-features)
+19. [Known limitations and traps](#19-known-limitations-and-traps)
+
+---
+
+## 1. The app in one picture
+
+Dashcam Replay films continuously and always keeps the **last few minutes**
+(2 by default). When something happens on the road, one tap on **15s, 30s,
+1m or 1m50** saves that part as a clip (or replays it, depending on a
+setting). Recording never stops while you do so.
+
+```mermaid
+flowchart LR
+  CAM[Camera] --> REC[Segment recorder<br/>5 s files]
+  REC --> RB[(Ring buffer<br/>last N minutes)]
+  RB --> LIVE[Live screen<br/>time buttons]
+  RB --> REPLAY[Replay screen]
+  RB --> CLIPS[(Saved clips)]
+  CLIPS --> EXPORT[Export:<br/>gallery / download]
+```
+
+It runs on **Android** (native recorder, the most complete version), in the
+**browser** (desktop and phone), and on **iPhone** (as a browser app today;
+the iPhone app is planned in Phase 4).
+
+---
+
+## 2. The core idea: a ring buffer of short files
+
+A video file can't easily be "cut from the front" while it is being
+written. So instead of one endless file, the recorder produces **many short
+files ("segments") of about 5 seconds**. A list in memory, the **ring
+buffer**, keeps the most recent ones and deletes the oldest.
+
+```text
+time ──────────────────────────────────────────────────────────▶
+        deleted                 kept (last 2 min)            being recorded
+   [seg 1][seg 2] … [seg 7][seg 8][seg 9] … [seg 30][seg 31] [seg 32…]
+                       ▲                                ▲
+                  oldest kept                       newest finished
+```
+
+- **Saving the last 30 s** = keeping the 6–7 segments that cover those 30 s.
+- **Replaying from 1 min ago** = finding the segment that contains that
+  moment and playing segments one after another.
+
+Two difficulties come from this design, and much of the code exists to
+solve them:
+
+1. **Gaps between segments.** If the recorder stops and restarts every 5 s,
+   the time it takes to restart is lost. Android solves it with a native
+   recorder that never stops (section 6); the browser with two overlapping
+   recorders (section 8).
+2. **Playing many files as one.** Replay chains segments seamlessly
+   (section 10) and export joins them into one file (section 12).
+
+---
+
+## 3. Project layout
+
+```text
+lib/
+  main.dart                 entry point; creates the long-lived objects
+  config.dart               fixed values (segment length, time buttons)
+  build_info.dart           version / commit shown in Settings > About
+  recording/                recording and the ring buffer
+    segment.dart              one recorded file (path, start, duration)
+    segment_recorder.dart     the recorder used by the UI (picks a platform)
+    native_capture.dart       Dart side of the Android native recorder
+    capture_zoom.dart         zoom range + setter (all platforms)
+    ring_buffer.dart          keeps the last N minutes
+    segment_timeline.dart     interface shared by the buffer and clips
+  platform/                 code that differs per platform
+    segment_capture*.dart     how segments are recorded (browser / plugin)
+    segment_files*.dart       files on phones vs blob URLs in the browser
+  replay/
+    replay_controller.dart    plays segments one after another
+  clips/
+    clip*.dart                saving and listing clips
+    export/                   exporting a clip as one video
+  settings/app_settings.dart  user settings (saved on the device)
+  ui/                       screens and widgets
+android/app/src/main/kotlin/com/okatana/dashcamreplay/
+  MainActivity.kt           Android screen + bridge to Dart
+  GaplessRecorder.kt        native camera + encoder recorder
+  RecorderService.kt        keeps recording in the background
+  ClipExporter.kt           joins segments, saves to the gallery
+test/                       unit tests
+tool/generate_icons_test.dart  regenerates the app icons
+web/                        browser shell (index.html, manifest, icons)
+ios/                        iPhone project (not built yet)
+```
+
+**Rule of thumb:** UI code never talks to a platform directly. It talks to
+`SegmentRecorder`, `RingBuffer`, `ClipStore` and `AppSettings`. Platform
+details live in `platform/`, `native_capture.dart` and the Kotlin files.
+
+---
+
+## 4. Flutter basics used everywhere
+
+If you are new to Flutter, these five ideas cover most of the code.
+
+**Widgets.** Everything on screen is a *widget*, a small object describing a
+piece of UI. A `StatelessWidget` just draws itself from its inputs; a
+`StatefulWidget` has a `State` object that survives redraws (used for
+timers, controllers, animations).
+
+**`ChangeNotifier` + `ListenableBuilder` (state management).** Long-lived
+objects (recorder, buffer, clip store, settings) extend `ChangeNotifier`.
+When their data changes they call `notifyListeners()`. Screens wrap their
+UI in a `ListenableBuilder(listenable: …)`, which rebuilds automatically.
+No extra package (Provider, Riverpod, Bloc) is used: it is enough for this
+app's size and easy to learn.
+
+```mermaid
+sequenceDiagram
+  participant R as SegmentRecorder (ChangeNotifier)
+  participant B as RingBuffer (ChangeNotifier)
+  participant UI as LiveScreen (ListenableBuilder)
+  R->>B: add(segment)
+  B->>B: trim old segments
+  B-->>UI: notifyListeners()
+  UI->>UI: build() again: buffer counter, buttons
+```
+
+**`async` / `await` / `Future`.** Camera and file operations take time. A
+`Future` is a value that arrives later; `await` waits for it *without
+freezing the UI*.
+
+**Conditional imports.** `dart:io` (files) doesn't exist in the browser and
+`package:web` doesn't exist on phones. Files like `segment_files.dart` pick
+the right implementation at compile time:
+
+```dart
+export 'segment_files_io.dart'
+    if (dart.library.js_interop) 'segment_files_web.dart';
+```
+
+Both implementations expose the same functions, so the rest of the code
+doesn't care which one it gets.
+
+**Platform channels.** Dart can't call Android APIs directly. A
+`MethodChannel` is a named pipe for calls from Dart to Kotlin ("start",
+"stop", "zoom", "exportClip"); an `EventChannel` is a stream of messages
+from Kotlin to Dart ("new segment", "screen rotated", "error", "stopped").
+Values crossing the bridge are simple types: numbers, strings, lists, maps.
+
+---
+
+## 5. Recording: one interface, three implementations
+
+The UI only knows `SegmentRecorder` (`lib/recording/segment_recorder.dart`).
+It decides how to record depending on the platform:
+
+```mermaid
+flowchart TD
+  UI[LiveScreen] --> SR[SegmentRecorder]
+  SR -->|Android| NC[NativeCapture<br/>native_capture.dart]
+  NC <-->|MethodChannel / EventChannel| GR[GaplessRecorder.kt]
+  SR -->|browser| WEB[segment_capture_web.dart<br/>2 overlapping MediaRecorders]
+  SR -->|iPhone app| IO[segment_capture_io.dart<br/>camera plugin, stop + restart]
+  GR --> SEG[Segment]
+  WEB --> SEG
+  IO --> SEG
+  SEG --> RB[(RingBuffer.add)]
+```
+
+| Platform | How segments are made | Gap at each switch |
+|---|---|---|
+| Android | Native: camera → encoder that never stops, file switched on a keyframe | none |
+| Browser | Two `MediaRecorder`s overlapping by 0.5 s | none (overlap removed at playback) |
+| iPhone app | `camera` plugin stopped and restarted every 5 s | a few hundred ms (to fix in Phase 4) |
+
+### What `SegmentRecorder` does
+
+- **Status:** `idle → starting → recording`, or `error` (with a message).
+  The UI shows a loading screen, the preview, or an error with Retry.
+- **Follows the settings:** it listens to `AppSettings`. When the camera,
+  sound or quality setting changes, it restarts itself (`_onSettingsChanged`).
+  The buffer keeps what was already recorded.
+- **Camera switch:** `switchCamera()` saves the next camera in the settings,
+  which triggers the restart. On Android the choice is "back"/"front"; on
+  other platforms it is the camera's name, among `switchableCameras()` (one
+  per direction; the shortest name, e.g. "Back Camera" rather than "Back
+  Ultra Wide Camera").
+- **Zoom:** exposes `zoomLevels` (among 0.5×, 1×, 2×, depending on what the
+  camera supports) and `setZoom()`. Each platform provides a `CaptureZoom`
+  (min, max, setter).
+- **Sound:** `soundOn` is what is *really* recorded (the microphone may have
+  been refused even if the setting is on).
+- **Stopped from the notification (Android):** `stoppedByUser` makes the live
+  screen offer "Start recording" instead of restarting by itself.
+
+---
+
+## 6. The Android native recorder (gapless)
+
+File: `android/app/src/main/kotlin/.../GaplessRecorder.kt`.
+
+### Why native code?
+
+The Flutter `camera` plugin can only record one file at a time. Stopping and
+restarting it every 5 s re-initialises the camera; on the emulator we
+measured only **66 %** of the time actually recorded. The native recorder
+reaches **about 100 %**.
+
+### How it works
+
+The camera (Camera2 API) sends every image to **two places at once**:
+
+```mermaid
+flowchart LR
+  C[Camera2<br/>repeating capture request] --> P[Preview surface<br/>Flutter Texture]
+  C --> E[MediaCodec H.264 encoder<br/>input surface<br/>never stopped]
+  M[Microphone<br/>AudioRecord] --> A[MediaCodec AAC encoder]
+  E -->|encoded frames| W[writeFrame]
+  A -->|encoded samples| Q[audio queue]
+  Q -->|flushAudio until video time| W
+  W --> F1[seg_…_0.mp4]
+  W --> F2[seg_…_1.mp4]
+  W --> F3[seg_…_2.mp4]
+```
+
+- **Keyframes.** A video file can only start with a *keyframe* (a complete
+  image; the other frames only store differences). The encoder makes one
+  every second. Just before 5 s, `writeFrame` asks for an immediate keyframe
+  (`PARAMETER_KEY_REQUEST_SYNC_FRAME`) and switches to a new `MediaMuxer`
+  (MP4 writer) exactly on it. Every frame lands in exactly one file.
+- **Timestamps.** The first keyframe's time is tied to the wall clock once
+  (`anchorPts`, `anchorWallMs`). Each segment's start time is computed from
+  it, so segments follow each other exactly.
+- **Sound.** Audio and video encoders deliver at different delays. Audio
+  samples wait in `pendingAudio` and are written only once the video has
+  reached their time (`flushAudio`), so sound and images of the same moment
+  end up in the same file.
+- **Orientation.** MP4 files carry a rotation hint. It is computed when a
+  file starts: `(sensor − displayRotation)` for the back camera,
+  `(sensor + displayRotation)` for the front one. When the screen rotates,
+  `requestCut()` asks for a keyframe and starts a new file right away, so at
+  most a fraction of a second plays sideways.
+- **Zoom.** `CONTROL_ZOOM_RATIO` (Android 11+; can go below 1 on phones with
+  an ultra-wide lens), or a crop region on older Android.
+- **Quality.** `chooseSize()` picks the largest 16:9 size up to 720 or 1080
+  lines supported by both the preview and the encoder. 4 Mbit/s in 720p,
+  8 Mbit/s in 1080p.
+- **Files.** In `cacheDir/segments`, named `seg_<runId>_<n>.mp4` (unique
+  across restarts). The folder is emptied only once per app launch.
+
+### The preview in Flutter
+
+Kotlin creates a `SurfaceProducer` (a texture Flutter can draw). Dart shows
+it with a `Texture(textureId)` widget in `CoverNativePreview`
+(`lib/ui/widgets/cover.dart`). The camera sensor is mounted sideways, so the
+image is turned with `RotatedBox` by quarter turns:
+
+```text
+handlesRotation (Android already turned it):  turns = −displayRotation
+back camera:                                  turns = sensor − displayRotation
+front camera:                                 turns = sensor + displayRotation, mirrored
+```
+
+### The Dart ↔ Kotlin conversation
+
+```mermaid
+sequenceDiagram
+  participant D as Dart (NativeCapture)
+  participant A as MainActivity.kt
+  participant G as GaplessRecorder.kt
+  D->>A: listen EventChannel "dashcam/recorder/events"
+  D->>A: invoke "start" {segmentMs, facing, audio, lines}
+  A->>A: ask permissions (camera, mic, notifications)
+  A->>G: start(...)
+  G-->>A: onReady(info: textureId, size, sensor, zoom range…)
+  A->>A: RecorderService.start()
+  A-->>D: result = info
+  loop every ~5 s
+    G-->>D: event {type: segment, path, startMs, durationMs}
+  end
+  G-->>D: event {type: rotation, degrees}
+  D->>A: invoke "zoom" {value}
+  D->>A: invoke "stop"
+  A->>G: stop(): last segment delivered, camera closed
+```
+
+---
+
+## 7. Background recording on Android
+
+A dashcam must keep recording when the screen is off or another app (GPS,
+music) is in front. Android normally takes the camera away from background
+apps and may kill them. Three pieces solve it:
+
+```mermaid
+flowchart LR
+  subgraph Process["App process"]
+    S[RecorderService<br/>foreground service<br/>notification + Stop<br/>wake lock] -. keeps alive .-> R
+    R[Recording object<br/>current GaplessRecorder] -->|segment events| E
+    E[Cached Flutter engine<br/>Dart code + ring buffer]
+    A[MainActivity<br/>the visible screen] -->|start / stop| R
+  end
+```
+
+1. **Foreground service** (`RecorderService.kt`). Started when recording
+   starts, with type `camera` (+ `microphone` if sound is on). It shows the
+   notification "Dashcam Replay is recording" with a **Stop recording**
+   action, and holds a partial wake lock (CPU awake, screen may be off).
+2. **A Flutter engine that outlives the screen** (`MainActivity.provideFlutterEngine`).
+   The engine runs the Dart code. It is created once and stored in
+   `FlutterEngineCache`, so it is **not** destroyed when Android closes the
+   activity. Reopening the app attaches the same engine: same buffer, same
+   state.
+3. **Recording state outside the activity** (`object Recording` in
+   `RecorderService.kt`): the current recorder and the event sink live as
+   long as the process.
+
+**The preview surface.** In the background Flutter may release the preview's
+surface. `GaplessRecorder` listens (`onSurfaceCleanup` / `onSurfaceAvailable`)
+and re-creates the camera session with only the encoder, then with both when
+the app returns. Recording continues.
+
+**How recording ends:**
+
+| Action | Result |
+|---|---|
+| Notification → Stop recording | recorder stopped, service stopped, Dart gets `{type: stopped}` → "Recording stopped" screen; the buffer is kept |
+| App swiped away from recent apps | `onTaskRemoved`: recorder stopped, engine destroyed (a real quit) |
+| Dart calls `stop()` (e.g. restart for a new setting) | service stopped 2 s later unless recording restarts (no notification blink) |
+
+On resume after a camera error (camera taken by another app, phone call),
+`LiveScreen` restarts recording by itself (`AppLifecycleListener`). This also
+helps the browser and iPhone versions.
+
+---
+
+## 8. The browser recorder (overlapping recorders)
+
+File: `lib/platform/segment_capture_web.dart`.
+
+The browser's `MediaRecorder` makes one file per recording. Stopping one and
+starting the next leaves a hole (40–65 ms measured). So the next recorder is
+started **before** the current one stops:
+
+```text
+recorder A  |=====segment 1=====|··|
+recorder B                   |=====segment 2=====|··|
+recorder A                                    |=====segment 3=====|
+                             ↑ 0.5 s overlap
+```
+
+- The camera plugin (`camera_web`) shows the preview. The recorder opens
+  **its own stream** of the same camera (matched by label), with the
+  microphone if sound is on.
+- Format: WebM VP8 (+ Opus) on Chrome/Edge/Firefox, MP4 on Safari.
+- Segments are kept **in memory** as `blob:` URLs (no file system).
+- Replay switches to the next segment as soon as the playhead reaches its
+  start (`_nextSegmentStarted`), so the overlap is never shown twice. Export
+  removes it too (section 12).
+- Zoom uses the `zoom` track constraint where the browser supports it
+  (Safari iOS 17+, Chrome on Android), applied to both streams.
+
+---
+
+## 9. The ring buffer
+
+File: `lib/recording/ring_buffer.dart`.
+
+- `add(segment)` appends and trims: the oldest segment is dropped as long as
+  the remaining ones still cover `maxDuration` (so there is **always at least**
+  `maxDuration` of history). Dropped segments are passed to `onEvict`, which
+  deletes the file (or frees the blob).
+- `maxDuration` follows the "Buffer length" setting and can change at any
+  time.
+- `locate(time)` finds which segment contains a moment, and where inside it.
+- **Protecting segments that are in use:**
+  - `hold()` / `release()`: nothing is deleted meanwhile. Used while a clip
+    is being saved (a few seconds).
+  - `keepFrom(owner, time)` / `unkeep(owner)`: segments from `time` onwards
+    are kept. The replay calls it with the segment it plays, so older ones
+    can still be deleted and memory stays bounded even if a replay stays
+    open a long time.
+
+`RingBuffer` and `ClipTimeline` both implement `SegmentTimeline`, the
+interface the replay player needs. That's why the same replay screen plays
+the live buffer and saved clips.
+
+---
+
+## 10. Replay
+
+Files: `lib/replay/replay_controller.dart`, `lib/ui/replay_screen.dart`.
+
+```mermaid
+sequenceDiagram
+  participant S as ReplayScreen
+  participant C as ReplayController
+  participant T as Timeline (buffer or clip)
+  participant V as video_player
+  S->>C: begin(target time)
+  C->>T: locate(target) → segment, offset
+  C->>T: keepFrom(this, segment.start)
+  C->>V: open segment, seek(offset), play
+  C->>V: preload next segment
+  loop video ticks
+    V-->>C: position
+    alt end of segment or next segment started
+      C->>V: switch to the preloaded one
+      C->>V: preload the following one
+    end
+  end
+```
+
+- **Preloading:** while one segment plays, the next is already loaded, so
+  the switch is short.
+- **Segments by object, not index:** the buffer drops old segments during a
+  replay, which shifts positions. The controller remembers `Segment` objects
+  and looks up their current index when needed.
+- **Generations:** every jump increments `_generation`; a slow load from an
+  older jump is discarded.
+- **Browser:** WebM files from `MediaRecorder` have no seek index, so replay
+  starts at the beginning of the segment that contains the requested time
+  (`canSeekWithinSegment = false`).
+- **Controls:** ±5 s, pause, slow motion (1×, 0.5×, 0.25×), draggable
+  timeline (the video jumps when the finger lifts), back to live.
+
+---
+
+## 11. Clips: saving and storage
+
+Files: `lib/clips/clip_store.dart`, `clip.dart`, `clip_storage.dart`,
+`platform/segment_files_*.dart`.
+
+When the user taps "30s", the segment being recorded isn't finished yet. So
+`ClipStore.saveLast` creates a **request** that waits until the buffer
+contains footage up to the moment of the tap:
+
+```mermaid
+sequenceDiagram
+  participant U as User taps 30s
+  participant CS as ClipStore
+  participant RB as RingBuffer
+  participant ST as ClipStorage
+  U->>CS: saveLast(30 s)
+  CS->>RB: hold() (nothing deleted meanwhile)
+  Note over CS: waits for the current segment (≤ 5 s)
+  RB-->>CS: new segment covers "now"
+  CS->>ST: keepSegments(id, matching segments)
+  ST-->>CS: copies (phone) / pinned blobs (browser)
+  CS->>ST: saveIndex(clip)
+  CS->>RB: release()
+  CS-->>U: "✓ Clip saved"
+```
+
+- A clip = `from`, `to`, and the **whole** segments that cover that period
+  (so it may contain a few extra seconds; playback starts at `from`).
+- **Phones:** segments are copied to `documents/clips/<id>/` with a
+  `clip.json` index. Clips survive restarts.
+- **Browser:** blobs are "pinned" (not freed by the buffer). Clips last until
+  the tab is closed or reloaded.
+- A safety timer finishes the request with whatever exists if recording
+  stops.
+
+---
+
+## 12. Exporting clips
+
+Entry point: `lib/clips/export/clip_export.dart` (conditional import).
+
+### Android: one MP4 in the gallery
+
+`ClipExporter.kt`, called through the "exportClip" channel method on a
+background thread:
+
+1. For each segment, a `MediaExtractor` reads the compressed samples (H.264
+   video, AAC sound).
+2. A `MediaMuxer` writes them into one MP4, with times shifted by each
+   segment's wall-clock start. **No decoding or re-encoding**: fast and
+   lossless.
+3. It starts on the keyframe just before `from` and stops at `to`.
+4. Segments recorded with other settings (another size or codec) are skipped.
+5. The file is published in `Movies/Dashcam Replay` via `MediaStore`
+   (Android 10+, no permission), or written to the public Movies folder and
+   announced to the gallery (Android 7–9, storage permission).
+
+### Browser: joining files in Dart
+
+The browser can't run `MediaMuxer`, so two small pure-Dart "joiners" do the
+same job by editing the container structure:
+
+```mermaid
+flowchart TD
+  P[Clip segments<br/>blob URLs] --> F[fetch bytes]
+  F --> D{format?}
+  D -->|WebM| W[concatWebm<br/>webm_concat.dart]
+  D -->|MP4| M[concatFragmentedMp4<br/>mp4_concat.dart]
+  W --> B[one Blob]
+  M --> B
+  B --> Q{phone + share supported?}
+  Q -->|yes| SH[navigator.share<br/>iPhone: Save video → Photos]
+  Q -->|no| DL[download link]
+```
+
+**WebM** is a tree of *elements* (ID, size, content):
+
+```text
+EBML header | Segment [ Info | Tracks | Cluster | Cluster | … ]
+                                         └ Timecode + frames (SimpleBlock)
+```
+
+A frame's time = its cluster's `Timecode` + a small offset stored in the
+frame. The joiner keeps the header, `Info` (without `Duration`) and `Tracks`
+of the first file, then copies every cluster with its `Timecode` shifted to
+where the part belongs, leaving out frames after `keepUntil` (the 0.5 s
+overlap with the next part, or the end of the clip). Parts with different
+tracks are skipped.
+
+**Fragmented MP4** (Safari) is a list of *boxes*:
+
+```text
+ftyp | moov (track descriptions) | moof + mdat | moof + mdat | …
+                                    │      └ compressed frames
+                                    └ per track (traf): start time (tfdt)
+                                      and frame list (trun)
+```
+
+The joiner keeps `ftyp` + `moov` of the first file, then rewrites each `moof`:
+new sequence number, `tfdt` shifted, frames after `keepUntil` removed from
+`trun` (their bytes stay unused in `mdat`, which is allowed), and data offsets
+fixed for the new `moof` size.
+
+**Why two steps in the UI ("Preparing…" then "Download / Share")?** Browsers
+only allow downloads and the share sheet right after a tap. Joining takes a
+moment, so the file is prepared first and the second tap hands it over.
+
+---
+
+## 13. Settings
+
+File: `lib/settings/app_settings.dart` (a `ChangeNotifier`). Values are saved
+with `shared_preferences` (Android/iOS preferences, `localStorage` in the
+browser).
+
+| Setting | Type | Default | Used by |
+|---|---|---|---|
+| Time buttons | `TimeButtonAction` | save clip | `LiveScreen` |
+| Record sound | bool | off | `SegmentRecorder` (restart) |
+| Camera | String? | back | `SegmentRecorder` (restart) |
+| Buffer length | 2/5/10 min | 2 | `RingBuffer.maxDuration` (via `main.dart`) |
+| Video quality | `VideoQuality` | 720p | `SegmentRecorder` (restart) |
+| Orientation | `ScreenOrientation` | auto | `SystemChrome` (via `main.dart`) |
+| Keep screen on | bool | on | `LiveScreen` (`wakelock_plus`) |
+
+**Adding a setting** is described in [recipe 18.1](#181-add-a-setting).
+
+---
+
+## 14. The UI
+
+```mermaid
+flowchart LR
+  L[LiveScreen<br/>preview + HUD + time buttons] -->|time button<br/>replay mode| R[ReplayScreen<br/>live buffer]
+  L -->|clips icon| C[ClipsScreen<br/>play / export / delete]
+  C -->|tap a clip| RC[ReplayScreen<br/>clip mode]
+  L -->|gear icon| S[SettingsScreen]
+```
+
+- **Navigation:** `Navigator.push` stacks screens like cards. The live screen
+  (and the recorder) keeps running underneath.
+- **`LiveScreen`:** full-screen preview (`CoverNativePreview` on Android,
+  `CoverCameraPreview` elsewhere), HUD pills (REC + mic, buffer counter,
+  clock), zoom buttons, camera switch, O'Katana mark, time buttons, buffer
+  bar. A 1 s timer refreshes the clock and counter.
+- **Previews fill the screen** (`BoxFit.cover`, cropping edges like a phone
+  camera app). In the browser the stream is already upright, so its own
+  aspect ratio is used as is (this fixed the "very zoomed" iPhone bug).
+- **Colours** are in `app_colors.dart`; the brand pink is `AppColors.brand`.
+- **The O'Katana mark** (`okatana_mark.dart`) is drawn in code with a
+  `CustomPainter`; `tool/generate_icons_test.dart` renders it to the app
+  icons.
+
+---
+
+## 15. Platform differences at a glance
+
+| Feature | Android app | Browser (computer) | Browser (phone) | iPhone app |
+|---|---|---|---|---|
+| Gapless recording | ✅ native | ✅ overlap | ✅ overlap | ⚠️ small gaps |
+| Sound | ✅ | ✅ | ✅ | ✅ |
+| Camera switch | ✅ | if 2 webcams | ✅ | ✅ |
+| Zoom 2× | if supported | ❌ usually | ✅ | ✅ |
+| Zoom 0.5× | ultra-wide phones | ❌ | ❌ | ❌ |
+| Background / screen off | ✅ | tab must stay open | ❌ | ❌ |
+| Clips survive restart | ✅ | ❌ | ❌ | ✅ |
+| Export | gallery | download | share sheet | ❌ (Phase 4) |
+| Keep screen on | ✅ | ✅ | ✅ (recent browsers) | ✅ |
+
+---
+
+## 16. Build, version and deployment
+
+- **Version:** `version: 0.3.0+3` in `pubspec.yaml` = version name 0.3.0,
+  build number 3. Android refuses to install a lower build number over a
+  higher one, so always increase it.
+- **Build info:** `--dart-define=APP_VERSION=… GIT_COMMIT=… BUILD_DATE=…`
+  become constants in `lib/build_info.dart`, shown in Settings > About.
+  Without them the app shows "Built locally".
+- **Web deployment:** every push to `main` runs
+  `.github/workflows/deploy-web.yml`: tests, `flutter build web` with the
+  build info and `--base-href /dashcam-replay/`, then publication on GitHub
+  Pages.
+- **Android APK:** `flutter build apk --release` (signed with the debug key:
+  fine for testing, not for the Play Store).
+- **Icons:** `flutter test tool/generate_icons_test.dart` regenerates web and
+  Android icons from the mark.
+
+See [user-manual.md](user-manual.md) for the exact commands.
+
+---
+
+## 17. Tests and how to verify changes
+
+- `flutter analyze` must report no issues.
+- `flutter test` runs the unit tests: ring buffer (trimming, hold, keepFrom,
+  locate), clip store (waiting for the current segment), camera switch rule.
+- **Manual checks that matter** (the camera can't be unit-tested):
+  - Android emulator: the back camera shows a virtual room. Install with
+    `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
+  - Gaps: pull segment files with `adb exec-out run-as com.okatana.dashcamreplay …`
+    and compare file durations with wall-clock times (coverage ≈ 100 %).
+  - Browser: Chrome/Edge with `--use-fake-device-for-media-stream` gives a
+    fake camera; `--use-file-for-fake-video-capture=file.y4m` feeds a custom
+    (e.g. portrait) video.
+  - Background: press Home or the power button, wait, come back: the buffer
+    must have kept growing.
+
+---
+
+## 18. Recipes: adding common features
+
+### 18.1 Add a setting
+
+1. `app_settings.dart`: add a key, a field with its default, a getter, a
+   `setX()` that updates, calls `notifyListeners()` and saves; read it in
+   `load()`.
+2. `settings_screen.dart`: add a `SwitchListTile`, a `_Choice` drop-down or a
+   `RadioGroup`.
+3. Use it:
+   - if it changes **how recording works**, add it to `_startedX` and
+     `_onSettingsChanged()` in `SegmentRecorder` (it will restart by itself)
+     and pass it down to each platform;
+   - if it acts **outside the recorder**, apply it in `_applySettings()` in
+     `main.dart`;
+   - if it's **UI only**, read it in the screen (it's in the
+     `ListenableBuilder`'s listenables).
+
+### 18.2 Add a time button (e.g. 5 min)
+
+Add the duration to `AppConfig.rewindOptions`. Make sure the buffer is long
+enough (the button stays disabled until the buffer holds that much).
+
+### 18.3 Add a native Android capability
+
+1. Kotlin: handle a new method name in `MainActivity`'s `MethodChannel`
+   handler (or send a new `{type: …}` event through `Recording.events`).
+2. Dart: call it from `NativeCapture` (`_methods.invokeMethod('name', {...})`),
+   or handle the new event type in its stream listener.
+3. Expose it through `SegmentRecorder` so the UI never talks to channels.
+4. Long work goes on a background thread; results go back on the main
+   thread (`runOnUiThread` / `main.post`).
+
+### 18.4 Change something in the native recorder
+
+- Encoder settings: the `MediaFormat` in `start()`.
+- Segment length: `AppConfig.segmentLength` (passed as `segmentMs`).
+- Camera parameters (exposure, stabilisation…): set them on the
+  `CaptureRequest.Builder` in `openSession()` (and keep `request` for later
+  changes, like `setZoom()` does).
+- Remember the threads: camera and encoder callbacks run on `handler`;
+  `muxer`, `pendingAudio` and segment state are only touched there.
+
+### 18.5 Support a new export format or target
+
+Implement it in `clip_export_io.dart` / `clip_export_web.dart`, returning an
+`ExportReady` (message + optional action for browsers). The clips screen
+doesn't need to change.
+
+---
+
+## 19. Known limitations and traps
+
+- **iPhone app** still uses the camera plugin with small gaps; a native
+  recorder (AVFoundation) is planned in Phase 4 and needs a Mac or cloud CI.
+- **Real-device testing:** heat, battery and aggressive battery savers
+  (Xiaomi, Huawei, some Samsung modes) can only be checked on real phones.
+- **Browser memory:** segments and clips live in RAM (≈ 20 MB per minute in
+  720p). Long buffers on phones may hit memory limits.
+- **Browser preview vs recording:** two streams of the same camera are open
+  (preview and recorder). Tested on Chrome/Edge; other browsers may behave
+  differently.
+- **Restarting the recorder** (camera, sound or quality change) leaves a gap
+  of about a second.
+- **Do not** call `RingBuffer.segments[i]` with indexes kept across awaits:
+  the list shifts when old segments are dropped. Keep `Segment` objects.
+- **Do not** start the camera foreground service from the background:
+  Android 14 forbids it. Start recording only from a user action or while the
+  app is visible.
+- **Do not** call `navigator.share` or trigger downloads after an `await` in
+  the browser: they need a fresh user tap.

@@ -31,6 +31,11 @@ Phase 3: everyday use.
 - Dark launch screen, replay timeline can be dragged, a new file starts when the phone is rotated
 - Auto-start when charging is not possible for apps on recent Android; use the phone's automations (Samsung Modes and Routines, Tasker...) to open the app, it starts recording by itself
 
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md): how the app works, for maintainers (diagrams, recipes for new features)
+- [docs/user-manual.md](docs/user-manual.md): using the app and running it on Android, in a browser, on iPhone, in the emulator
+
 ## Run
 
 ```
