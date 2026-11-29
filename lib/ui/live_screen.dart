@@ -14,6 +14,7 @@ import 'replay_screen.dart';
 import 'settings_screen.dart';
 import 'widgets/cover.dart';
 import 'widgets/hud.dart';
+import 'widgets/okatana_mark.dart';
 
 /// Screen 1 of the mockup: full-screen camera + time buttons.
 ///
@@ -212,10 +213,33 @@ class _LiveScreenState extends State<LiveScreen> {
                   ]),
                 ),
               ),
+              // Bottom-right: the O'Katana mark, like a TV channel logo.
+              // IgnorePointer: taps go through it to what is underneath.
+              // Hidden on the loading screen, which shows a big one.
+              if (recording)
+                const Positioned(
+                  right: 12,
+                  bottom: 18,
+                  child: SafeArea(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.hudBackground,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(5),
+                          child: OKatanaMark(size: 36),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // Bottom-left: time buttons
               Positioned(
                 left: 12,
-                right: 12,
+                right: 70, // leave room for the mark
+
                 bottom: 18,
                 child: SafeArea(
                   child: Wrap(
@@ -294,8 +318,25 @@ class _LiveScreenState extends State<LiveScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CircularProgressIndicator(color: Colors.white),
-          SizedBox(height: 12),
+          OKatanaMark(size: 120),
+          SizedBox(height: 16),
+          Text(
+            'DASHCAM REPLAY',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 3,
+            ),
+          ),
+          SizedBox(height: 20),
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+                strokeWidth: 2, color: Colors.white54),
+          ),
+          SizedBox(height: 8),
           Text('Starting camera…', style: TextStyle(color: Colors.white70)),
         ],
       ),

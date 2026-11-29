@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../config.dart';
 import '../settings/app_settings.dart';
 import 'format.dart';
+import 'widgets/okatana_mark.dart';
 
 /// Settings. For now only the time-button behaviour is configurable; buffer
 /// length, resolution, etc. come in Phase 3.
@@ -62,6 +63,28 @@ class SettingsScreen extends StatelessWidget {
               leading: Icon(Icons.mic_off),
               title: Text('Sound recording'),
               trailing: Text('Off'),
+            ),
+            const _Section('About'),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 32),
+              child: Row(children: [
+                OKatanaMark(size: 56),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Dashcam Replay',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700),
+                      ),
+                      SizedBox(height: 4),
+                      Text('With a wink to Contours O Katana ✂'),
+                    ],
+                  ),
+                ),
+              ]),
             ),
           ],
         ),

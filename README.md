@@ -2,7 +2,7 @@
 
 A dashcam app that continuously records the camera into a rolling buffer (2 minutes by default) and lets you instantly replay the last 15s, 30s, 1m or 1m50, while recording keeps running.
 
-Built with Flutter for Android, iOS and the web.
+Built with Flutter for Android, iOS and the web. The pink crossed-katanas mark is a wink to the *Contours O Katana* salon, where the idea came from.
 
 ## Status
 
@@ -22,6 +22,7 @@ flutter pub get
 flutter run -d chrome      # browser, uses the webcam
 flutter run                # connected Android device
 flutter test               # unit tests
+flutter test tool/generate_icons_test.dart   # regenerate app icons from the mark
 ```
 
 ## Code layout
