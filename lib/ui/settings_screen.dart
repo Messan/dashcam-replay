@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -91,18 +92,7 @@ class SettingsScreen extends StatelessWidget {
                       SizedBox(height: 4),
                       Text('With a wink to Contours O Katana ✂'),
                       SizedBox(height: 8),
-                      // The salon's tagline (French version kept for the
-                      // translation: « Une coupe ratée, ça ne se rembobine
-                      // pas. Passez direct chez Contours O Katana. »).
-                      Text(
-                        "Can't rewind a bad haircut. "
-                        'Go straight to Contours O Katana.',
-                        style: TextStyle(
-                          color: AppColors.brand,
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      _Tagline(),
                     ],
                   ),
                 ),
@@ -116,10 +106,7 @@ class SettingsScreen extends StatelessWidget {
               // FLUTTER CONCEPT: url_launcher
               // Asks the system to open a link: the Instagram app if it is
               // installed, otherwise the browser (a new tab on the web).
-              onTap: () => launchUrl(
-                Uri.parse('https://www.instagram.com/contours_o_katana/'),
-                mode: LaunchMode.externalApplication,
-              ),
+              onTap: _openInstagram,
             ),
             ListTile(
               leading: const Icon(Icons.info_outline),
@@ -166,4 +153,64 @@ class _Section extends StatelessWidget {
           ),
         ),
       );
+}
+
+Future<void> _openInstagram() => launchUrl(
+      Uri.parse('https://www.instagram.com/contours_o_katana/'),
+      mode: LaunchMode.externalApplication,
+    );
+
+/// The salon's tagline; the salon's name is a link to its Instagram.
+///
+/// French version, kept for the translation:
+/// « Une coupe ratée, ça ne se rembobine pas. Passez direct chez
+/// Contours O Katana. »
+///
+/// FLUTTER CONCEPT: `Text.rich` and `TextSpan`
+/// One text made of pieces with their own style. A piece can react to taps
+/// with a *gesture recognizer*. A recognizer must be disposed when no longer
+/// used, so this widget is stateful: it creates it in initState and
+/// disposes it in dispose.
+class _Tagline extends StatefulWidget {
+  const _Tagline();
+
+  @override
+  State<_Tagline> createState() => _TaglineState();
+}
+
+class _TaglineState extends State<_Tagline> {
+  late final TapGestureRecognizer _tap = TapGestureRecognizer()
+    ..onTap = _openInstagram;
+
+  @override
+  void dispose() {
+    _tap.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text.rich(
+      TextSpan(
+        style: const TextStyle(
+          color: AppColors.brand,
+          fontStyle: FontStyle.italic,
+          fontWeight: FontWeight.w600,
+        ),
+        children: [
+          const TextSpan(text: "Can't rewind a bad haircut. Go straight to "),
+          TextSpan(
+            text: 'Contours O Katana',
+            style: const TextStyle(
+              decoration: TextDecoration.underline,
+              decorationColor: AppColors.brand,
+            ),
+            recognizer: _tap,
+            mouseCursor: SystemMouseCursors.click,
+          ),
+          const TextSpan(text: '.'),
+        ],
+      ),
+    );
+  }
 }
