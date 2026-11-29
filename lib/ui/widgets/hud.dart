@@ -1,0 +1,119 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../app_colors.dart';
+
+// FLUTTER CONCEPT: `StatelessWidget`
+// A widget that just draws itself from its inputs and never changes on its
+// own. Its whole job is the `build` method, which returns other widgets.
+// These small HUD (heads-up display) pieces are all stateless.
+
+/// Rounded translucent label, e.g. "REC" or "Buffer 1:20 / 2:00".
+class HudPill extends StatelessWidget {
+  const HudPill({
+    super.key,
+    required this.child,
+    this.color = AppColors.hudBackground,
+    this.foreground = Colors.white,
+  });
+
+  final Widget child;
+  final Color color;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: DefaultTextStyle(
+        style: TextStyle(
+          color: foreground,
+          fontWeight: FontWeight.w700,
+          fontSize: 13,
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The red "recording" dot.
+class RecDot extends StatelessWidget {
+  const RecDot({super.key, this.size = 9});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        color: AppColors.rec,
+        shape: BoxShape.circle,
+      ),
+    );
+  }
+}
+
+/// Big touch-friendly button. Pass `onPressed: null` to show it disabled.
+class HudButton extends StatelessWidget {
+  const HudButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onPressed,
+    this.color,
+  });
+
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+
+  /// Filled background color; when null, a translucent outlined style.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: Material(
+        color: color ?? AppColors.hudBackground,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: color == null
+              ? const BorderSide(color: Colors.white38, width: 1.5)
+              : BorderSide.none,
+        ),
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: Colors.white),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
