@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same dark background as the app (AppColors / web manifest). -->
+    <color name="splash_background">#0B0B0D</color>
+</resources>

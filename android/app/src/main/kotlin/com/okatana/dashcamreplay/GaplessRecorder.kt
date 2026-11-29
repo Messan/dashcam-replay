@@ -100,6 +100,8 @@ class GaplessRecorder(
     private var firstPts = -1L
     private var lastPts = -1L
     private var syncRequested = false
+    /** The screen rotated: start a new file (with the new orientation) asap. */
+    private var cutRequested = false
     private var counter = 0
     private val runId = System.currentTimeMillis()
     private var frameUs = 33_333L
@@ -234,6 +236,7 @@ class GaplessRecorder(
                 "zoomMax" to zoomMax.toDouble(),
             )
 
+            lastRotation = displayRotation()
             context.getSystemService(DisplayManager::class.java)
                 .registerDisplayListener(displayListener, main)
 
@@ -517,7 +520,7 @@ class GaplessRecorder(
             openSegment(pts)
         } else {
             val elapsed = pts - firstPts
-            if (key && elapsed >= segmentLengthUs - frameUs) {
+            if (key && (elapsed >= segmentLengthUs - frameUs || cutRequested)) {
                 // Switch files exactly on this keyframe: it ends the old
                 // segment and is the first frame of the new one.
                 flushAudio(pts) // sound before this moment belongs to the old file
@@ -564,6 +567,7 @@ class GaplessRecorder(
         file = f
         firstPts = pts
         syncRequested = false
+        cutRequested = false
     }
 
     private fun closeSegment(endPts: Long) {
@@ -633,6 +637,26 @@ class GaplessRecorder(
             if (r != lastRotation) {
                 lastRotation = r
                 emit(mapOf("type" to "rotation", "degrees" to r))
+                requestCut()
+            }
+        }
+    }
+
+    /**
+     * A file's orientation is fixed when it starts. After a rotation, ask
+     * for a keyframe now and start a new file on it, so at most a fraction
+     * of a second plays sideways (instead of the rest of the 5s file).
+     */
+    private fun requestCut() {
+        handler.post {
+            if (stopped || muxer == null) return@post
+            cutRequested = true
+            try {
+                encoder?.setParameters(Bundle().apply {
+                    putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0)
+                })
+            } catch (_: IllegalStateException) {
+                // Encoder stopping.
             }
         }
     }

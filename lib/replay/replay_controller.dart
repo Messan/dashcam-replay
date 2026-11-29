@@ -2,12 +2,17 @@ import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 
 import '../platform/segment_files.dart';
+import '../recording/segment.dart';
 import '../recording/segment_timeline.dart';
 
 /// Plays the buffered segments one after another, starting at a given time.
 ///
 /// To keep the switch between segments short, the *next* segment is loaded
 /// in advance while the current one plays ("preloading").
+///
+/// Segments are remembered as objects, not as positions in the list: the
+/// live buffer keeps dropping its oldest segments while a replay is open,
+/// which shifts the positions.
 class ReplayController extends ChangeNotifier {
   ReplayController(this.buffer, {this.endAt});
 
@@ -22,11 +27,17 @@ class ReplayController extends ChangeNotifier {
   static const List<double> speeds = [1.0, 0.5, 0.25];
 
   VideoPlayerController? _current;
-  int _index = 0;
+  Segment? _segment;
 
   VideoPlayerController? _next;
-  int? _nextIndex;
+  Segment? _nextSegment;
   Future<void>? _nextReady;
+
+  /// Position of the playing segment in the timeline (-1 if gone).
+  int get _index {
+    final s = _segment;
+    return s == null ? -1 : buffer.segments.indexOf(s);
+  }
 
   double _speed = 1.0;
   bool _paused = false;
@@ -49,9 +60,8 @@ class ReplayController extends ChangeNotifier {
   /// Wall-clock time of the frame currently on screen.
   DateTime? get playheadTime {
     final c = _current;
-    final segs = buffer.segments;
-    if (c == null || _index >= segs.length) return null;
-    final seg = segs[_index];
+    final seg = _segment;
+    if (c == null || seg == null) return null;
     var pos = c.value.position;
     if (pos > seg.duration) pos = seg.duration;
     return seg.start.add(pos);
@@ -60,7 +70,6 @@ class ReplayController extends ChangeNotifier {
   /// Start replaying from [target].
   Future<void> begin(DateTime target) async {
     _startAt = target;
-    buffer.hold(); // Keep segments alive while we replay them.
     await jumpTo(target);
   }
 
@@ -72,7 +81,7 @@ class ReplayController extends ChangeNotifier {
       return;
     }
     _reachedEnd = false;
-    await _open(hit.$1, hit.$2);
+    await _open(buffer.segments[hit.$1], hit.$2);
   }
 
   /// Ran past the end: pause and flag it (the screen decides what to do).
@@ -109,20 +118,21 @@ class ReplayController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> _open(int index, Duration offset) async {
+  Future<void> _open(Segment segment, Duration offset) async {
     final gen = ++_generation;
-    final segs = buffer.segments;
+    // Keep this segment and the newer ones while we play them.
+    buffer.keepFrom(this, segment.start);
 
     final VideoPlayerController c;
     final Future<void> ready;
-    if (_nextIndex == index && _next != null) {
+    if (identical(_nextSegment, segment) && _next != null) {
       c = _next!;
       ready = _nextReady!;
       _next = null;
-      _nextIndex = null;
+      _nextSegment = null;
       _nextReady = null;
     } else {
-      c = videoControllerFor(segs[index].path);
+      c = videoControllerFor(segment.path);
       ready = c.initialize();
     }
 
@@ -149,25 +159,28 @@ class ReplayController extends ChangeNotifier {
     final old = _current;
     old?.removeListener(_onVideoTick);
     _current = c;
-    _index = index;
+    _segment = segment;
     _error = null;
     c.addListener(_onVideoTick);
     _notify();
     await old?.dispose();
-    _preload(index + 1);
+    _preload();
   }
 
-  void _preload(int index) {
-    if (_nextIndex == index) return;
+  /// Loads the segment after the current one, if it is already recorded.
+  void _preload() {
+    final segs = buffer.segments;
+    final i = _index + 1;
+    final next = i > 0 && i < segs.length ? segs[i] : null;
+    if (next != null && identical(next, _nextSegment)) return;
     _next?.dispose();
     _next = null;
-    _nextIndex = null;
+    _nextSegment = null;
     _nextReady = null;
-    final segs = buffer.segments;
-    if (index >= segs.length) return; // Will be created on demand.
-    final c = videoControllerFor(segs[index].path);
+    if (next == null) return; // Will be created on demand.
+    final c = videoControllerFor(next.path);
     _next = c;
-    _nextIndex = index;
+    _nextSegment = next;
     _nextReady = c.initialize();
   }
 
@@ -198,14 +211,16 @@ class ReplayController extends ChangeNotifier {
     final segs = buffer.segments;
     final next = _index + 1;
     return playhead != null &&
+        next > 0 &&
         next < segs.length &&
         !playhead.isBefore(segs[next].start);
   }
 
   Future<void> _advance() async {
+    final segs = buffer.segments;
     final next = _index + 1;
-    if (next < buffer.segments.length) {
-      await _open(next, Duration.zero);
+    if (next > 0 && next < segs.length) {
+      await _open(segs[next], Duration.zero);
     } else {
       _stopAtEnd(); // Nothing newer recorded yet / end of clip.
     }
@@ -222,7 +237,7 @@ class ReplayController extends ChangeNotifier {
     _current?.removeListener(_onVideoTick);
     _current?.dispose();
     _next?.dispose();
-    buffer.release();
+    buffer.unkeep(this);
     super.dispose();
   }
 }

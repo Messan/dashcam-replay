@@ -52,6 +52,24 @@ void main() {
     expect(evicted.length, 6);
   });
 
+  test('keepFrom() keeps only what a replay still needs', () {
+    for (var i = 0; i < 4; i++) {
+      buffer.add(seg(i));
+    }
+    // A replay plays seg_2 (starts at 10s): seg_2 and newer must stay.
+    final replay = Object();
+    buffer.keepFrom(replay, t0.add(const Duration(seconds: 10)));
+    for (var i = 4; i < 10; i++) {
+      buffer.add(seg(i));
+    }
+    // seg_0 and seg_1 could go; seg_2.. are kept although older than 20s.
+    expect(buffer.segments.first.path, 'seg_2');
+    expect(evicted, ['seg_0', 'seg_1']);
+
+    buffer.unkeep(replay);
+    expect(buffer.segments.first.path, 'seg_6');
+  });
+
   test('locate() finds segment and offset', () {
     for (var i = 0; i < 4; i++) {
       buffer.add(seg(i));

@@ -26,4 +26,10 @@ class ClipTimeline extends ChangeNotifier implements SegmentTimeline {
 
   @override
   void release() {}
+
+  @override
+  void keepFrom(Object owner, DateTime from) {}
+
+  @override
+  void unkeep(Object owner) {}
 }

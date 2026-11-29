@@ -25,6 +25,9 @@ class RingBuffer extends ChangeNotifier implements SegmentTimeline {
   /// clip saving use this so the video they need isn't deleted under them.
   int _holds = 0;
 
+  /// Times from which segments must be kept, per replay (see [keepFrom]).
+  final Map<Object, DateTime> _keepFrom = {};
+
   /// Read-only view of the segments, oldest first.
   @override
   List<Segment> get segments => List.unmodifiable(_segments);
@@ -65,6 +68,19 @@ class RingBuffer extends ChangeNotifier implements SegmentTimeline {
   /// DART CONCEPT: the return type `(int, Duration)?` is a *record*: a small
   /// anonymous tuple. Read it with `result.$1` and `result.$2`.
   @override
+  void keepFrom(Object owner, DateTime from) {
+    _keepFrom[owner] = from;
+    _trim();
+  }
+
+  @override
+  void unkeep(Object owner) {
+    _keepFrom.remove(owner);
+    _trim();
+    notifyListeners();
+  }
+
+  @override
   (int, Duration)? locate(DateTime t) => locateIn(_segments, t);
 
   void clear() {
@@ -77,10 +93,12 @@ class RingBuffer extends ChangeNotifier implements SegmentTimeline {
 
   /// Drop the oldest segment as long as the remaining ones still cover
   /// [maxDuration]. So we always keep *at least* maxDuration of history.
+  /// A segment a replay still needs (see [keepFrom]) is never dropped.
   void _trim() {
     if (_holds > 0) return;
     while (_segments.length > 1 &&
-        _segments.last.end.difference(_segments[1].start) >= maxDuration) {
+        _segments.last.end.difference(_segments[1].start) >= maxDuration &&
+        _keepFrom.values.every((t) => !_segments.first.end.isAfter(t))) {
       onEvict(_segments.removeAt(0));
     }
   }

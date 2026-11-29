@@ -17,9 +17,16 @@ abstract class SegmentTimeline implements Listenable {
   /// Which segment contains [t], and where inside it (null = after the end).
   (int, Duration)? locate(DateTime t);
 
-  /// Keep segments from being deleted while they are being played.
+  /// Keep all segments from being deleted (e.g. while a clip is saved).
   void hold();
   void release();
+
+  /// Keep the segments from [from] onwards (older ones may be deleted).
+  /// The replay calls it with the segment it plays, so the buffer does not
+  /// grow without limit while a replay stays open. [owner] identifies the
+  /// caller; [unkeep] ends it.
+  void keepFrom(Object owner, DateTime from);
+  void unkeep(Object owner);
 }
 
 /// Shared implementation of [SegmentTimeline.locate].
