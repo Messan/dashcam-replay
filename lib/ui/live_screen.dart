@@ -282,11 +282,18 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget _buildPreview() {
     final recorder = widget.recorder;
     final controller = recorder.controller;
+    final native = recorder.nativePreview;
 
-    if (recorder.status == RecorderStatus.recording &&
-        controller != null &&
-        controller.value.isInitialized) {
-      return CoverCameraPreview(controller: controller);
+    if (recorder.status == RecorderStatus.recording) {
+      if (native != null) {
+        return CoverNativePreview(
+          preview: native,
+          displayRotation: recorder.displayRotation,
+        );
+      }
+      if (controller != null && controller.value.isInitialized) {
+        return CoverCameraPreview(controller: controller);
+      }
     }
 
     if (recorder.status == RecorderStatus.error) {

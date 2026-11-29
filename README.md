@@ -13,14 +13,17 @@ Phase 1 (prototype, pure Dart):
 - Saved clips screen (play, delete); clips persist on phones, browser keeps them until the tab closes
 - Replay screen with timeline, ±5s, pause, slow motion, back to live
 
-Recording is gapless in the browser (two recorders overlap by 0.5s). On phones the recorder is still restarted every 5s, leaving a small gap at each switch; Phase 2 replaces it with a gapless native recorder.
+Phase 2: gapless recording.
+- Android: native Kotlin recorder (Camera2 + MediaCodec), cutting MP4 segments on keyframes without ever stopping the encoder (`android/app/src/main/kotlin/.../GaplessRecorder.kt`)
+- Browser: two MediaRecorders overlapping by 0.5s
+- iPhone: still the camera plugin (small gap at each switch) until Phase 4
 
 ## Run
 
 ```
 flutter pub get
 flutter run -d chrome      # browser, uses the webcam
-flutter run                # connected Android device
+flutter run                # connected Android device or emulator
 flutter test               # unit tests
 flutter test tool/generate_icons_test.dart   # regenerate app icons from the mark
 ```
@@ -29,7 +32,7 @@ flutter test tool/generate_icons_test.dart   # regenerate app icons from the mar
 
 | Folder | Content |
 |---|---|
-| `lib/recording/` | Segment recorder (camera) and ring buffer |
+| `lib/recording/` | Segment recorder, ring buffer, Dart side of the native Android recorder |
 | `lib/clips/` | Saving and listing clips |
 | `lib/settings/` | User settings (time-button action) |
 | `lib/replay/` | Replay controller (plays segments in sequence) |

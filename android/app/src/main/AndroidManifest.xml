@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Native gapless recorder (GaplessRecorder.kt) -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <application
         android:label="Dashcam Replay"
         android:name="${applicationName}"

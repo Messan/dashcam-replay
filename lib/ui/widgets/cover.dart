@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../recording/native_capture.dart';
+
 // Make camera preview and replay video fill the whole screen, cropping the
 // edges instead of showing black bars (like a phone's camera app).
 //
@@ -27,6 +29,45 @@ class CoverCameraPreview extends StatelessWidget {
         orientation == DeviceOrientation.landscapeRight;
     final ratio = landscape ? value.aspectRatio : 1 / value.aspectRatio;
     return _cover(ratio, CameraPreview(controller));
+  }
+}
+
+/// Full-screen preview of the native Android recorder.
+///
+/// The camera sensor is usually mounted sideways in the phone, so its
+/// image must be turned to look upright, and turned again when the phone is
+/// rotated. `RotatedBox` turns its child by quarter turns (clockwise).
+class CoverNativePreview extends StatelessWidget {
+  const CoverNativePreview({
+    super.key,
+    required this.preview,
+    required this.displayRotation,
+  });
+
+  final NativePreview preview;
+
+  /// Current screen rotation in degrees (0, 90, 180, 270).
+  final int displayRotation;
+
+  @override
+  Widget build(BuildContext context) {
+    var w = preview.width.toDouble();
+    var h = preview.height.toDouble();
+    var sensor = preview.sensorOrientation;
+    if (preview.handlesRotation) {
+      // Android already turned the image upright for a portrait phone.
+      if (sensor % 180 == 90) (w, h) = (h, w);
+      sensor = 0;
+    }
+    final turns = ((sensor - displayRotation) % 360 + 360) % 360 ~/ 90;
+    final ratio = turns.isOdd ? h / w : w / h;
+    return _cover(
+      ratio,
+      RotatedBox(
+        quarterTurns: turns,
+        child: Texture(textureId: preview.textureId),
+      ),
+    );
   }
 }
 
