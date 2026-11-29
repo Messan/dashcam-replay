@@ -29,6 +29,8 @@ import android.view.Surface
 import io.flutter.view.TextureRegistry
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -54,6 +56,10 @@ import kotlin.math.abs
  * their time, so that each one lands in the same file as the images
  * filmed at that moment (no sound lost or doubled at a switch).
  *
+ * In the background, Flutter releases the preview's surface (nothing is
+ * drawn): the camera then feeds only the encoder, and the preview is
+ * plugged back in when the app returns. Recording never stops.
+ *
  * Threads: setup happens on the main thread; camera and encoder callbacks
  * run on a background thread ([handler]); the microphone is read on its own
  * thread; results go back to Flutter on the main thread.
@@ -72,6 +78,8 @@ class GaplessRecorder(
     private val outputDir = File(context.cacheDir, "segments")
 
     private var producer: TextureRegistry.SurfaceProducer? = null
+    /** Where the preview is drawn; null while the app is in the background. */
+    private var previewSurface: Surface? = null // touched on [handler] only
     private var camera: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var encoder: MediaCodec? = null
@@ -226,7 +234,8 @@ class GaplessRecorder(
             val p = textures.createSurfaceProducer()
             p.setSize(size.width, size.height)
             producer = p
-            val preview = p.surface
+            previewSurface = p.surface
+            p.setCallback(surfaceCallback)
 
             val info = mapOf(
                 "textureId" to p.id(),
@@ -253,7 +262,7 @@ class GaplessRecorder(
                         device.close()
                         return
                     }
-                    openSession(device, preview, input) {
+                    openSession(device) {
                         ready = true
                         onStartError = null
                         main.post { onReady(info) }
@@ -277,15 +286,16 @@ class GaplessRecorder(
         }
     }
 
+    /**
+     * Sends the camera images to the encoder, and to the preview when there
+     * is one. Opening a new session replaces the previous one.
+     */
     @Suppress("DEPRECATION") // The newer SessionConfiguration API needs Android 9+.
-    private fun openSession(
-        device: CameraDevice,
-        preview: Surface,
-        input: Surface,
-        onConfigured: () -> Unit,
-    ) {
+    private fun openSession(device: CameraDevice, onConfigured: () -> Unit = {}) {
+        val input = encoderSurface ?: return
+        val targets = listOfNotNull(previewSurface, input)
         device.createCaptureSession(
-            listOf(preview, input),
+            targets,
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
                     if (stopped) {
@@ -294,8 +304,7 @@ class GaplessRecorder(
                     }
                     session = s
                     val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                        addTarget(preview)
-                        addTarget(input)
+                        targets.forEach(::addTarget)
                     }
                     request = builder
                     applyZoom(builder)
@@ -309,6 +318,40 @@ class GaplessRecorder(
             },
             handler,
         )
+    }
+
+    /**
+     * Flutter tells us when the preview surface goes away (app in the
+     * background) and comes back. Called on the main thread.
+     */
+    private val surfaceCallback = object : TextureRegistry.SurfaceProducer.Callback {
+        override fun onSurfaceAvailable() {
+            val surface = producer?.surface ?: return
+            handler.post {
+                if (surface == previewSurface) return@post
+                previewSurface = surface
+                camera?.let { openSession(it) }
+            }
+        }
+
+        override fun onSurfaceCleanup() {
+            // The surface is released as soon as this returns: stop drawing
+            // into it first (wait for the camera thread, briefly), then go
+            // on with the encoder alone.
+            val done = CountDownLatch(1)
+            handler.post {
+                previewSurface = null
+                try {
+                    session?.stopRepeating()
+                    session?.abortCaptures()
+                } catch (_: Exception) {
+                    // Session already closed.
+                }
+                camera?.let { openSession(it) }
+                done.countDown()
+            }
+            done.await(500, TimeUnit.MILLISECONDS)
+        }
     }
 
     /** Changes the zoom while recording (clamped to what the camera can do). */

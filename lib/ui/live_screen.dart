@@ -44,10 +44,23 @@ class LiveScreen extends StatefulWidget {
 class _LiveScreenState extends State<LiveScreen> {
   Timer? _clock;
 
+  /// FLUTTER CONCEPT: AppLifecycleListener
+  /// Tells when the app comes back on screen (resume) or leaves it.
+  /// When the camera was taken away meanwhile (another app, a phone call,
+  /// the browser tab hidden), recording restarts by itself.
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () {
+      if (widget.recorder.status == RecorderStatus.error) {
+        widget.recorder.start();
+      }
+    },
+  );
+
   @override
   void initState() {
     super.initState();
     widget.recorder.start();
+    _lifecycle; // create it (late fields are created on first use)
     widget.recorder.addListener(_updateWakelock);
     widget.settings.addListener(_updateWakelock);
     // Redraw every second so the clock and buffer counter tick.
@@ -69,6 +82,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     widget.recorder.removeListener(_updateWakelock);
     widget.settings.removeListener(_updateWakelock);
     if (_wakelockOn) WakelockPlus.disable().catchError((_) {});
@@ -343,6 +357,29 @@ class _LiveScreenState extends State<LiveScreen> {
       if (controller != null && controller.value.isInitialized) {
         return CoverCameraPreview(controller: controller);
       }
+    }
+
+    if (recorder.status == RecorderStatus.idle && recorder.stoppedByUser) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.stop_circle_outlined,
+                color: Colors.white54, size: 48),
+            const SizedBox(height: 12),
+            const Text(
+              'Recording stopped',
+              style: TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: recorder.start,
+              icon: const Icon(Icons.fiber_manual_record),
+              label: const Text('Start recording'),
+            ),
+          ],
+        ),
+      );
     }
 
     if (recorder.status == RecorderStatus.error) {

@@ -1,11 +1,13 @@
 package com.okatana.dashcamreplay
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.view.Surface
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
@@ -14,27 +16,46 @@ import io.flutter.plugin.common.MethodChannel
  *
  * It also opens the "platform channels", the bridge between Dart and this
  * Kotlin code (see lib/recording/native_capture.dart for the Dart side):
- *  - MethodChannel "dashcam/recorder": Dart calls start / stop here;
+ *  - MethodChannel "dashcam/recorder": Dart calls start / zoom / stop here;
  *  - EventChannel "dashcam/recorder/events": Kotlin sends events to Dart
- *    (new segment, screen rotated, error).
+ *    (new segment, screen rotated, error, stopped from the notification).
+ *
+ * Recording must survive this screen being closed (app in the background),
+ * so the recorder lives in [Recording] and is kept running by
+ * [RecorderService].
  */
 class MainActivity : FlutterActivity() {
-    private var recorder: GaplessRecorder? = null
-    private var events: EventChannel.EventSink? = null
     private var permissionCallback: ((Set<String>) -> Unit)? = null
+
+    /**
+     * FLUTTER CONCEPT: a Flutter engine that outlives the screen
+     * The engine runs the Dart code (and holds the ring buffer). By default
+     * it is destroyed with the screen; here it is created once and kept in
+     * [FlutterEngineCache], so Dart keeps receiving segments while the app
+     * is in the background, and finds everything again when reopened.
+     */
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        val cache = FlutterEngineCache.getInstance()
+        cache.get(Recording.ENGINE_ID)?.let { return it }
+        val engine = FlutterEngine(context.applicationContext) // also registers the plugins
+        engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
+        cache.put(Recording.ENGINE_ID, engine)
+        return engine
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val app = applicationContext
 
         EventChannel(messenger, "dashcam/recorder/events").setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, sink: EventChannel.EventSink) {
-                    events = sink
+                    Recording.events = sink
                 }
 
                 override fun onCancel(arguments: Any?) {
-                    events = null
+                    Recording.events = null
                 }
             },
         )
@@ -46,31 +67,36 @@ class MainActivity : FlutterActivity() {
                     val facing = call.argument<String>("facing") ?: "back"
                     val audio = call.argument<Boolean>("audio") ?: false
                     val lines = call.argument<Number>("lines")?.toInt() ?: 720
-                    val wanted = if (audio) {
-                        arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
-                    } else {
-                        arrayOf(Manifest.permission.CAMERA)
+                    val wanted = mutableListOf(Manifest.permission.CAMERA)
+                    if (audio) wanted += Manifest.permission.RECORD_AUDIO
+                    // Android 13+: needed to show the "recording" notification.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        wanted += Manifest.permission.POST_NOTIFICATIONS
                     }
-                    withPermissions(wanted) { granted ->
+                    withPermissions(wanted.toTypedArray()) { granted ->
                         if (Manifest.permission.CAMERA !in granted) {
                             result.error("permission", "Camera permission was refused.", null)
                             return@withPermissions
                         }
                         // No microphone permission: record without sound.
                         val withAudio = audio && Manifest.permission.RECORD_AUDIO in granted
-                        recorder?.stop {}
+                        Recording.recorder?.stop {}
                         val r = GaplessRecorder(
-                            this,
+                            app,
                             flutterEngine.renderer,
-                            ::displayRotationDegrees,
-                        ) { event -> events?.success(event) }
-                        recorder = r
+                            { Recording.displayRotation(app) },
+                        ) { event -> Recording.events?.success(event) }
+                        Recording.recorder = r
                         r.start(
                             segmentMs,
                             facing,
                             withAudio,
                             lines,
-                            onReady = { info -> result.success(info) },
+                            onReady = { info ->
+                                // Keep recording when the app leaves the screen.
+                                RecorderService.start(app, withAudio)
+                                result.success(info)
+                            },
                             onError = { message -> result.error("camera", message, null) },
                         )
                     }
@@ -78,33 +104,17 @@ class MainActivity : FlutterActivity() {
 
                 "zoom" -> {
                     val value = call.argument<Number>("value")?.toFloat() ?: 1f
-                    recorder?.setZoom(value)
+                    Recording.recorder?.setZoom(value)
                     result.success(null)
                 }
 
                 "stop" -> {
-                    val r = recorder
-                    recorder = null
-                    if (r == null) result.success(null) else r.stop { result.success(null) }
+                    Recording.stop(fromNotification = false) { result.success(null) }
+                    RecorderService.stopSoon(app)
                 }
 
                 else -> result.notImplemented()
             }
-        }
-    }
-
-    private fun displayRotationDegrees(): Int {
-        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display?.rotation ?: Surface.ROTATION_0
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay.rotation
-        }
-        return when (rotation) {
-            Surface.ROTATION_90 -> 90
-            Surface.ROTATION_180 -> 180
-            Surface.ROTATION_270 -> 270
-            else -> 0
         }
     }
 

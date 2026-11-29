@@ -104,6 +104,12 @@ class SegmentRecorder extends ChangeNotifier {
   String? _startedCamera;
   VideoQuality? _startedQuality;
 
+  bool _stoppedByUser = false;
+
+  /// True after "Stop recording" in the notification (Android): the live
+  /// screen then offers to start again instead of starting by itself.
+  bool get stoppedByUser => _stoppedByUser;
+
   RecorderStatus _status = RecorderStatus.idle;
   RecorderStatus get status => _status;
 
@@ -122,6 +128,7 @@ class SegmentRecorder extends ChangeNotifier {
         _status == RecorderStatus.recording) {
       return;
     }
+    _stoppedByUser = false;
     _setStatus(RecorderStatus.starting);
     _startedSound = settings.recordSound;
     _startedCamera = settings.camera;
@@ -187,6 +194,7 @@ class SegmentRecorder extends ChangeNotifier {
           notifyListeners();
         },
         onError: _fail,
+        onStoppedOutside: _onStoppedOutside,
       );
       _native = native;
       _nativePreview = started.preview;
@@ -203,6 +211,19 @@ class SegmentRecorder extends ChangeNotifier {
       await native.stop();
       _fail(e.message ?? e.code);
     }
+  }
+
+  /// The native side already stopped (notification): just tidy up here.
+  void _onStoppedOutside() {
+    final native = _native;
+    _native = null;
+    _nativePreview = null;
+    _soundOn = false;
+    _zoomControl = null;
+    _zoom = 1;
+    _stoppedByUser = true;
+    native?.detach();
+    _setStatus(RecorderStatus.idle);
   }
 
   Future<void> stop() async {

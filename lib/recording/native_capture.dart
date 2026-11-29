@@ -86,6 +86,7 @@ class NativeCapture {
     required void Function(Segment segment) onSegment,
     required void Function(int degrees) onRotation,
     required void Function(String message) onError,
+    required void Function() onStoppedOutside,
   }) async {
     _subscription = _events.receiveBroadcastStream().listen((dynamic e) {
       final event = Map<String, Object?>.from(e as Map);
@@ -102,6 +103,9 @@ class NativeCapture {
           onRotation((event['degrees']! as num).toInt());
         case 'error':
           onError(event['message']! as String);
+        case 'stopped':
+          // "Stop recording" tapped in the notification.
+          onStoppedOutside();
       }
     });
 
@@ -134,6 +138,12 @@ class NativeCapture {
 
   Future<void> setZoom(double value) =>
       _methods.invokeMethod<void>('zoom', {'value': value});
+
+  /// Stops listening without asking Kotlin to stop (it already did).
+  void detach() {
+    _subscription?.cancel();
+    _subscription = null;
+  }
 
   Future<void> stop() async {
     await _methods.invokeMethod<void>('stop');
