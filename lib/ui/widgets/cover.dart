@@ -1,4 +1,5 @@
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -22,8 +23,16 @@ class CoverCameraPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final value = controller.value;
-    // CameraPreview shows the image rotated to match how the phone is held:
-    // in landscape it uses the camera's aspect ratio, in portrait the inverse.
+    if (kIsWeb) {
+      // The browser already turns the camera image upright: on a phone held
+      // in portrait the stream itself is portrait (e.g. 720×1280), so its
+      // size is used as is. (CameraPreview would invert it a second time,
+      // which made the preview look very zoomed on iPhone.)
+      return _cover(value.aspectRatio, controller.buildPreview());
+    }
+    // On phones, CameraPreview shows the image rotated to match how the phone
+    // is held: in landscape it uses the camera's aspect ratio, in portrait
+    // the inverse.
     final orientation = value.lockedCaptureOrientation ?? value.deviceOrientation;
     final landscape = orientation == DeviceOrientation.landscapeLeft ||
         orientation == DeviceOrientation.landscapeRight;
