@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../settings/app_settings.dart';
@@ -66,7 +67,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             const _Section('About'),
             const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Row(children: [
                 OKatanaMark(size: 56),
                 SizedBox(width: 16),
@@ -86,6 +87,20 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ]),
             ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('@contours_o_katana'),
+              subtitle: const Text('Instagram'),
+              trailing: const Icon(Icons.open_in_new, size: 18),
+              // FLUTTER CONCEPT: url_launcher
+              // Asks the system to open a link: the Instagram app if it is
+              // installed, otherwise the browser (a new tab on the web).
+              onTap: () => launchUrl(
+                Uri.parse('https://www.instagram.com/contours_o_katana/'),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+            const SizedBox(height: 24),
           ],
         ),
       ),
