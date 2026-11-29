@@ -13,7 +13,7 @@ Phase 1 (prototype, pure Dart):
 - Saved clips screen (play, delete); clips persist on phones, browser keeps them until the tab closes
 - Replay screen with timeline, ±5s, pause, slow motion, back to live
 
-Known Phase 1 limitation: a small gap at each segment switch (the recorder is restarted). Phase 2 replaces it with a gapless native recorder.
+Recording is gapless in the browser (two recorders overlap by 0.5s). On phones the recorder is still restarted every 5s, leaving a small gap at each switch; Phase 2 replaces it with a gapless native recorder.
 
 ## Run
 
@@ -33,5 +33,5 @@ flutter test tool/generate_icons_test.dart   # regenerate app icons from the mar
 | `lib/clips/` | Saving and listing clips |
 | `lib/settings/` | User settings (time-button action) |
 | `lib/replay/` | Replay controller (plays segments in sequence) |
-| `lib/platform/` | Phone vs browser differences (files vs blob URLs) |
+| `lib/platform/` | Phone vs browser differences (files vs blob URLs, how segments are recorded) |
 | `lib/ui/` | Live and replay screens, HUD widgets |

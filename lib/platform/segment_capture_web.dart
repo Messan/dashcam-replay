@@ -1,0 +1,172 @@
+import 'dart:async';
+import 'dart:js_interop';
+
+import 'package:camera/camera.dart';
+import 'package:web/web.dart' as web;
+
+import '../recording/segment.dart';
+
+/// How long two consecutive recorders run together. It only has to cover
+/// the time a new recorder needs to really start; replay skips the
+/// duplicated part (it switches to the next segment as soon as it begins).
+const Duration segmentOverlap = Duration(milliseconds: 500);
+
+/// Browser: gapless segments with two overlapping MediaRecorders.
+///
+/// Stopping a recorder and starting a new one leaves a hole in the video.
+/// Instead, the next recorder is started *before* the current one stops:
+///
+/// ```text
+/// recorder A  |=====segment 1=====|··|
+/// recorder B                   |=====segment 2=====|··|
+/// recorder A                                    |=====segment 3=====|
+///                              ↑ overlap (0.5s)
+/// ```
+///
+/// The camera plugin keeps showing the preview; we open our own stream of
+/// the same camera for recording (browsers share a camera between streams).
+///
+/// Records until [stopSignal] completes, calling [onSegment] for each file.
+Future<void> recordSegments({
+  required CameraController controller,
+  required Duration segmentLength,
+  required Future<void> stopSignal,
+  required void Function(Segment segment) onSegment,
+}) async {
+  final stream = await _openStream(controller.description.name);
+  final mimeType = _pickMimeType();
+
+  var stopped = false;
+  unawaited(stopSignal.then((_) => stopped = true));
+
+  // Segments still being finished, in recording order.
+  var lastDelivered = Future<void>.value();
+  Object? failure;
+
+  void finishLater(_Take take, Duration delay) {
+    final segment = Future<void>.delayed(delay).then((_) => take.finish());
+    // Deliver in order, even if a later take finished first.
+    lastDelivered = lastDelivered.then((_) async {
+      try {
+        final s = await segment;
+        if (s != null) onSegment(s);
+      } catch (e) {
+        failure ??= e;
+      }
+    });
+  }
+
+  try {
+    while (!stopped && failure == null) {
+      final take = _Take(stream, mimeType);
+      await Future.any([Future<void>.delayed(segmentLength), stopSignal]);
+      // Normally: start the next take now (next loop turn) and stop this
+      // one a little later. When stopping: stop this one right away.
+      finishLater(take, stopped ? Duration.zero : segmentOverlap);
+    }
+    await lastDelivered;
+    if (failure != null) throw failure!;
+  } finally {
+    for (final track in stream.getTracks().toDart) {
+      track.stop();
+    }
+  }
+}
+
+/// One MediaRecorder producing one segment.
+class _Take {
+  _Take(web.MediaStream stream, String mimeType)
+      : _recorder = web.MediaRecorder(
+          stream,
+          web.MediaRecorderOptions(mimeType: mimeType),
+        ) {
+    // DART/JS CONCEPT: `.toJS`
+    // The browser calls these Dart functions; `.toJS` wraps them so the
+    // JavaScript world can hold and call them.
+    _recorder.addEventListener(
+      'dataavailable',
+      ((web.BlobEvent e) {
+        if (e.data.size > 0) _chunks.add(e.data);
+      }).toJS,
+    );
+    _recorder.addEventListener(
+      'start',
+      ((web.Event _) {
+        _startedAt = DateTime.now();
+      }).toJS,
+    );
+    _recorder.addEventListener(
+      'stop',
+      ((web.Event _) {
+        if (!_stopped.isCompleted) _stopped.complete();
+      }).toJS,
+    );
+    _recorder.addEventListener(
+      'error',
+      ((web.Event _) {
+        if (!_stopped.isCompleted) {
+          _stopped.completeError('The browser recorder failed');
+        }
+      }).toJS,
+    );
+    _requestedAt = DateTime.now();
+    _recorder.start();
+  }
+
+  final web.MediaRecorder _recorder;
+  final List<web.Blob> _chunks = [];
+  final Completer<void> _stopped = Completer<void>();
+  late final DateTime _requestedAt;
+  DateTime? _startedAt;
+
+  /// Stops recording and returns the segment (null if nothing was recorded).
+  Future<Segment?> finish() async {
+    final end = DateTime.now();
+    if (_recorder.state != 'inactive') _recorder.stop();
+    await _stopped.future;
+    if (_chunks.isEmpty) return null;
+    final blob = web.Blob(
+      _chunks.toJS,
+      web.BlobPropertyBag(type: _chunks.first.type),
+    );
+    final start = _startedAt ?? _requestedAt;
+    return Segment(
+      path: web.URL.createObjectURL(blob),
+      start: start,
+      duration: end.difference(start),
+    );
+  }
+}
+
+/// Opens the camera shown in the preview (matched by its label), in 720p
+/// like `ResolutionPreset.high`, without sound.
+Future<web.MediaStream> _openStream(String cameraLabel) async {
+  final devices = web.window.navigator.mediaDevices;
+  String? deviceId;
+  for (final d in (await devices.enumerateDevices().toDart).toDart) {
+    if (d.kind == 'videoinput' && d.label == cameraLabel) deviceId = d.deviceId;
+  }
+  final constraints = {
+    'audio': false,
+    'video': {
+      'width': {'ideal': 1280},
+      'height': {'ideal': 720},
+      if (deviceId != null) 'deviceId': {'exact': deviceId},
+    },
+  }.jsify()! as web.MediaStreamConstraints;
+  return devices.getUserMedia(constraints).toDart;
+}
+
+/// VP8 WebM first: cheap to encode (two encoders run during the overlap)
+/// and plays everywhere Chrome/Edge/Firefox do.
+String _pickMimeType() {
+  const candidates = [
+    'video/webm;codecs=vp8',
+    'video/webm',
+    'video/mp4',
+  ];
+  for (final type in candidates) {
+    if (web.MediaRecorder.isTypeSupported(type)) return type;
+  }
+  throw UnsupportedError('This browser cannot record video.');
+}

@@ -181,11 +181,25 @@ class ReplayController extends ChangeNotifier {
     final ph = playheadTime;
     if (end != null && ph != null && !ph.isBefore(end)) {
       _stopAtEnd(); // End of the clip reached in the middle of a segment.
-    } else if (v.isCompleted && !_advancing && !_reachedEnd) {
+    } else if ((v.isCompleted || _nextSegmentStarted(ph)) &&
+        !_advancing &&
+        !_reachedEnd) {
       _advancing = true;
       _advance().whenComplete(() => _advancing = false);
     }
     _notify();
+  }
+
+  /// Browser segments overlap a little (see `segment_capture_web.dart`):
+  /// switch as soon as the playhead reaches the start of the next one,
+  /// rather than at the end of the current one, so nothing is shown twice.
+  /// (Phone segments don't overlap, so this never triggers there.)
+  bool _nextSegmentStarted(DateTime? playhead) {
+    final segs = buffer.segments;
+    final next = _index + 1;
+    return playhead != null &&
+        next < segs.length &&
+        !playhead.isBefore(segs[next].start);
   }
 
   Future<void> _advance() async {

@@ -3,18 +3,19 @@ import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 
+import '../platform/segment_capture.dart';
 import 'ring_buffer.dart';
-import 'segment.dart';
 
 enum RecorderStatus { idle, starting, recording, error }
 
 /// Records the camera continuously as a series of short files and pushes
 /// each finished file into the [RingBuffer].
 ///
-/// Phase 1 approach: stop + restart the recorder every [segmentLength].
-/// Simple and works everywhere (Android, iOS, browser), but loses a few
-/// hundred milliseconds of video at each switch. Phase 2 replaces this
-/// class with a gapless native recorder that has the same public API.
+/// How the video is cut into segments depends on the platform
+/// (`lib/platform/segment_capture*.dart`):
+/// * browser: two overlapping recorders, no gap;
+/// * phones: stop + restart every [segmentLength], a few hundred
+///   milliseconds lost at each switch (Phase 2: gapless native recorder).
 class SegmentRecorder extends ChangeNotifier {
   SegmentRecorder({required this.buffer, required this.segmentLength});
 
@@ -32,8 +33,7 @@ class SegmentRecorder extends ChangeNotifier {
   String? _error;
   String? get error => _error;
 
-  bool _running = false;
-  Completer<void>? _wakeUp;
+  Completer<void>? _stopSignal;
   Future<void>? _loopDone;
 
   /// DART CONCEPT: `async` / `await` / `Future`
@@ -64,7 +64,7 @@ class SegmentRecorder extends ChangeNotifier {
       await controller.initialize();
       await controller.prepareForVideoRecording();
       _controller = controller;
-      _running = true;
+      _stopSignal = Completer<void>();
       _setStatus(RecorderStatus.recording);
       _loopDone = _recordLoop();
     } on CameraException catch (e) {
@@ -75,45 +75,27 @@ class SegmentRecorder extends ChangeNotifier {
   }
 
   Future<void> stop() async {
-    _running = false;
-    _wakeUpNow();
+    final signal = _stopSignal;
+    if (signal != null && !signal.isCompleted) signal.complete();
     await _loopDone;
     _loopDone = null;
+    _stopSignal = null;
     await _controller?.dispose();
     _controller = null;
     if (_status != RecorderStatus.error) _setStatus(RecorderStatus.idle);
   }
 
   Future<void> _recordLoop() async {
-    final controller = _controller!;
-    while (_running) {
-      try {
-        await controller.startVideoRecording();
-        final start = DateTime.now();
-
-        // Wait one segment length, or less if stop() is called meanwhile.
-        _wakeUp = Completer<void>();
-        await Future.any([
-          Future<void>.delayed(segmentLength),
-          _wakeUp!.future,
-        ]);
-
-        final file = await controller.stopVideoRecording();
-        buffer.add(Segment(
-          path: file.path,
-          start: start,
-          duration: DateTime.now().difference(start),
-        ));
-      } catch (e) {
-        _running = false;
-        _fail('Recording failed: $e');
-      }
+    try {
+      await recordSegments(
+        controller: _controller!,
+        segmentLength: segmentLength,
+        stopSignal: _stopSignal!.future,
+        onSegment: buffer.add,
+      );
+    } catch (e) {
+      _fail('Recording failed: $e');
     }
-  }
-
-  void _wakeUpNow() {
-    final w = _wakeUp;
-    if (w != null && !w.isCompleted) w.complete();
   }
 
   void _setStatus(RecorderStatus s) {
