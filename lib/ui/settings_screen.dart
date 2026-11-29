@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../build_info.dart';
 import '../config.dart';
 import '../settings/app_settings.dart';
 import 'format.dart';
@@ -105,6 +106,25 @@ class SettingsScreen extends StatelessWidget {
                 Uri.parse('https://www.instagram.com/contours_o_katana/'),
                 mode: LaunchMode.externalApplication,
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: Text('Version ${BuildInfo.versionLabel}'),
+              subtitle: Text(
+                BuildInfo.isDevBuild
+                    ? 'Built locally'
+                    : 'Commit ${BuildInfo.shortCommit}'
+                        '${BuildInfo.date.isEmpty ? '' : ' · ${BuildInfo.date}'}',
+              ),
+              trailing: BuildInfo.isDevBuild
+                  ? null
+                  : const Icon(Icons.open_in_new, size: 18),
+              // Opens the commit on GitHub, to see exactly what this
+              // build contains.
+              onTap: BuildInfo.isDevBuild
+                  ? null
+                  : () => launchUrl(BuildInfo.commitUrl,
+                      mode: LaunchMode.externalApplication),
             ),
             const SizedBox(height: 24),
           ],

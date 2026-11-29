@@ -32,7 +32,14 @@ jobs:
 
       # The site is served from https://<user>.github.io/<repo>/,
       # so the app must know it lives under /<repo>/.
-      - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+      # Version, commit and date are shown in Settings > About
+      # (lib/build_info.dart).
+      - run: |
+          flutter build web --release \
+            --base-href "/${{ github.event.repository.name }}/" \
+            --dart-define=APP_VERSION=$(grep '^version:' pubspec.yaml | cut -d' ' -f2) \
+            --dart-define=GIT_COMMIT=${{ github.sha }} \
+            --dart-define=BUILD_DATE=$(date -u +%Y-%m-%d)
 
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -34,6 +34,13 @@ flutter test               # unit tests
 flutter test tool/generate_icons_test.dart   # regenerate app icons from the mark
 ```
 
+Settings > About shows the version, commit and build date. The GitHub deployment passes them with `--dart-define` (see `.github/workflows/deploy-web.yml`); a local build without them shows "Built locally". To set them locally (bash):
+
+```
+flutter build apk --dart-define=APP_VERSION=$(grep '^version:' pubspec.yaml | cut -d' ' -f2) \
+  --dart-define=GIT_COMMIT=$(git rev-parse HEAD) --dart-define=BUILD_DATE=$(date -u +%Y-%m-%d)
+```
+
 ## Code layout
 
 | Folder | Content |
