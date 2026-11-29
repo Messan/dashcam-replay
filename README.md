@@ -24,6 +24,13 @@ Tester feedback round 1:
 - Switch camera button (back / front), remembered
 - Zoom buttons 1x / 2x, plus 0.5x where the camera has an ultra-wide lens (Android)
 
+Phase 3: everyday use.
+- Android keeps recording in the background and with the screen off (foreground service with a "recording" notification and a Stop button); swiping the app away quits
+- Export a clip as one video: Android gallery (Movies/Dashcam Replay), browser download or share sheet
+- Settings: buffer length (2 / 5 / 10 min), quality (720p / 1080p), always landscape, keep screen on
+- Dark launch screen, replay timeline can be dragged, a new file starts when the phone is rotated
+- Auto-start when charging is not possible for apps on recent Android; use the phone's automations (Samsung Modes and Routines, Tasker...) to open the app, it starts recording by itself
+
 ## Run
 
 ```
@@ -46,8 +53,8 @@ flutter build apk --dart-define=APP_VERSION=$(grep '^version:' pubspec.yaml | cu
 | Folder | Content |
 |---|---|
 | `lib/recording/` | Segment recorder, ring buffer, Dart side of the native Android recorder |
-| `lib/clips/` | Saving and listing clips |
-| `lib/settings/` | User settings (time-button action, sound, camera) |
+| `lib/clips/` | Saving, listing and exporting clips (`export/`: WebM and MP4 joiners for the browser) |
+| `lib/settings/` | User settings (time buttons, sound, camera, buffer, quality, display) |
 | `lib/replay/` | Replay controller (plays segments in sequence) |
 | `lib/platform/` | Phone vs browser differences (files vs blob URLs, how segments are recorded) |
 | `lib/ui/` | Live and replay screens, HUD widgets |
