@@ -108,6 +108,35 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
+                "exportClip" -> {
+                    val parts = call.argument<List<Map<String, Any>>>("parts").orEmpty().map {
+                        ClipExporter.Part(it["path"] as String, (it["startMs"] as Number).toLong())
+                    }
+                    val fromMs = call.argument<Number>("fromMs")!!.toLong()
+                    val toMs = call.argument<Number>("toMs")!!.toLong()
+                    // Android 7-9 need the storage permission to write in Movies.
+                    val wanted = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    } else {
+                        emptyArray()
+                    }
+                    withPermissions(wanted) { granted ->
+                        if (wanted.isNotEmpty() && wanted[0] !in granted) {
+                            result.error("permission", "Storage permission was refused.", null)
+                            return@withPermissions
+                        }
+                        // Stitching takes a moment: not on the main (UI) thread.
+                        Thread {
+                            try {
+                                val where = ClipExporter(app).export(parts, fromMs, toMs)
+                                runOnUiThread { result.success(where) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("export", e.message ?: e.toString(), null) }
+                            }
+                        }.start()
+                    }
+                }
+
                 "stop" -> {
                     Recording.stop(fromNotification = false) { result.success(null) }
                     RecorderService.stopSoon(app)

@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../clips/clip.dart';
 import '../clips/clip_store.dart';
 import '../clips/clip_timeline.dart';
+import '../clips/export/clip_export.dart';
 import 'format.dart';
 import 'replay_screen.dart';
 
-/// List of saved clips: tap to play, bin icon to delete.
+/// List of saved clips: tap to play; icons to export or delete.
 class ClipsScreen extends StatelessWidget {
   const ClipsScreen({super.key, required this.store});
 
@@ -42,6 +43,13 @@ class ClipsScreen extends StatelessWidget {
       ),
     );
     if (ok == true) await store.delete(clip);
+  }
+
+  void _export(BuildContext context, Clip clip) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => _ExportDialog(clip: clip),
+    );
   }
 
   static String _two(int n) => n.toString().padLeft(2, '0');
@@ -86,16 +94,91 @@ class ClipsScreen extends StatelessWidget {
                   title: Text(_title(clip)),
                   subtitle: Text(formatRewind(clip.duration)),
                   onTap: () => _play(context, clip),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: 'Delete',
-                    onPressed: () => _confirmDelete(context, clip),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (canExportClips)
+                        IconButton(
+                          icon: const Icon(Icons.file_download_outlined),
+                          tooltip: 'Export video',
+                          onPressed: () => _export(context, clip),
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: 'Delete',
+                        onPressed: () => _confirmDelete(context, clip),
+                      ),
+                    ],
                   ),
                 ),
             ],
           );
         },
       ),
+    );
+  }
+}
+
+/// Prepares the export, then shows the result (and, in the browser, the
+/// button that downloads or shares the file).
+class _ExportDialog extends StatefulWidget {
+  const _ExportDialog({required this.clip});
+
+  final Clip clip;
+
+  @override
+  State<_ExportDialog> createState() => _ExportDialogState();
+}
+
+class _ExportDialogState extends State<_ExportDialog> {
+  late final Future<ExportReady> _ready = prepareClipExport(widget.clip);
+
+  @override
+  Widget build(BuildContext context) {
+    // FLUTTER CONCEPT: FutureBuilder
+    // Rebuilds when the Future completes: a spinner first, then the result
+    // or the error.
+    return FutureBuilder<ExportReady>(
+      future: _ready,
+      builder: (context, snap) {
+        final ready = snap.data;
+        final deliver = ready?.deliver;
+        final Widget content;
+        if (snap.hasError) {
+          content = Text('Export failed: ${snap.error}');
+        } else if (ready == null) {
+          content = const Row(children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            SizedBox(width: 16),
+            Text('Preparing the video…'),
+          ]);
+        } else {
+          content = Text(ready.message);
+        }
+        return AlertDialog(
+          title: const Text('Export video'),
+          content: content,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(ready != null && deliver == null ? 'OK' : 'Close'),
+            ),
+            if (deliver != null)
+              FilledButton(
+                // Called directly from the tap: browsers require it.
+                onPressed: () {
+                  deliver().catchError((_) {});
+                  Navigator.pop(context);
+                },
+                child: Text(ready?.actionLabel ?? 'Save'),
+              ),
+          ],
+        );
+      },
     );
   }
 }
