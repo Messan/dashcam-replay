@@ -90,8 +90,6 @@ class SettingsScreen extends StatelessWidget {
                             fontSize: 16, fontWeight: FontWeight.w700),
                       ),
                       SizedBox(height: 4),
-                      Text('With a wink to Contours O Katana ✂'),
-                      SizedBox(height: 8),
                       _Tagline(),
                     ],
                   ),
@@ -208,7 +206,12 @@ class _TaglineState extends State<_Tagline> {
             recognizer: _tap,
             mouseCursor: SystemMouseCursors.click,
           ),
-          const TextSpan(text: '.'),
+          const TextSpan(text: '. '),
+          // The scissors, upright (not italic) like in the old About line.
+          const TextSpan(
+            text: '✂',
+            style: TextStyle(fontStyle: FontStyle.normal),
+          ),
         ],
       ),
     );
