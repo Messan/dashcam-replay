@@ -12,6 +12,7 @@ class NativePreview {
     required this.height,
     required this.sensorOrientation,
     required this.handlesRotation,
+    required this.front,
   });
 
   /// Identifies the image stream for Flutter's `Texture` widget.
@@ -27,6 +28,31 @@ class NativePreview {
   /// True if Android already turns the image to the phone's natural
   /// (portrait) orientation before Flutter draws it.
   final bool handlesRotation;
+
+  /// True for the front (selfie) camera.
+  final bool front;
+}
+
+/// What [NativeCapture.start] reports once recording runs.
+class NativeStarted {
+  const NativeStarted({
+    required this.preview,
+    required this.displayRotation,
+    required this.facings,
+    required this.audio,
+  });
+
+  final NativePreview preview;
+
+  /// Current screen rotation in degrees.
+  final int displayRotation;
+
+  /// Camera directions this phone has ("back", "front").
+  final List<String> facings;
+
+  /// True if the sound is recorded too (false if the microphone was
+  /// refused or unavailable).
+  final bool audio;
 }
 
 /// Dart side of the gapless Android recorder
@@ -44,10 +70,12 @@ class NativeCapture {
 
   StreamSubscription<dynamic>? _subscription;
 
-  /// Opens the camera and starts recording; returns the preview details and
-  /// the current screen rotation.
-  Future<(NativePreview, int)> start({
+  /// Opens the camera ([facing]: "back" or "front") and starts recording,
+  /// with the microphone too if [audio].
+  Future<NativeStarted> start({
     required Duration segmentLength,
+    required String facing,
+    required bool audio,
     required void Function(Segment segment) onSegment,
     required void Function(int degrees) onRotation,
     required void Function(String message) onError,
@@ -72,18 +100,25 @@ class NativeCapture {
 
     final info = await _methods.invokeMapMethod<String, Object?>(
       'start',
-      {'segmentMs': segmentLength.inMilliseconds},
+      {
+        'segmentMs': segmentLength.inMilliseconds,
+        'facing': facing,
+        'audio': audio,
+      },
     );
     if (info == null) throw PlatformException(code: 'camera');
-    return (
-      NativePreview(
+    return NativeStarted(
+      preview: NativePreview(
         textureId: (info['textureId']! as num).toInt(),
         width: (info['width']! as num).toInt(),
         height: (info['height']! as num).toInt(),
         sensorOrientation: (info['sensorOrientation']! as num).toInt(),
         handlesRotation: info['handlesRotation']! as bool,
+        front: info['facing'] == 'front',
       ),
-      (info['displayRotation']! as num).toInt(),
+      displayRotation: (info['displayRotation']! as num).toInt(),
+      facings: (info['facings']! as List).cast<String>(),
+      audio: info['audio']! as bool,
     );
   }
 

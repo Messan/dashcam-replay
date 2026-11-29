@@ -8,18 +8,24 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.display.DisplayManager
+import android.media.AudioFormat
+import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaRecorder
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Size
 import android.view.Surface
 import io.flutter.view.TextureRegistry
 import java.io.File
+import java.nio.ByteBuffer
+import kotlin.math.abs
 
 /**
  * Gapless dashcam recorder (Phase 2).
@@ -39,9 +45,14 @@ import java.io.File
  *                                     ↑ cut on a keyframe
  * ```
  *
+ * Optional sound: the microphone feeds a second encoder (AAC). Its samples
+ * wait in a small queue and are written only once the video has reached
+ * their time, so that each one lands in the same file as the images
+ * filmed at that moment (no sound lost or doubled at a switch).
+ *
  * Threads: setup happens on the main thread; camera and encoder callbacks
- * run on a background thread ([handler]); results go back to Flutter on
- * the main thread.
+ * run on a background thread ([handler]); the microphone is read on its own
+ * thread; results go back to Flutter on the main thread.
  */
 class GaplessRecorder(
     private val context: Context,
@@ -64,6 +75,7 @@ class GaplessRecorder(
     private var sensorOrientation = 90
     private var segmentLengthUs = 5_000_000L
     private var lastRotation = -1
+    private var frontFacing = false
 
     @Volatile private var stopped = false
     private var ready = false
@@ -78,7 +90,24 @@ class GaplessRecorder(
     private var lastPts = -1L
     private var syncRequested = false
     private var counter = 0
+    private val runId = System.currentTimeMillis()
     private var frameUs = 33_333L
+
+    // Sound (only when recording with sound).
+    private var audioRecord: AudioRecord? = null
+    private var audioEncoder: MediaCodec? = null
+    private var audioThread: HandlerThread? = null
+    private var audioFormat: MediaFormat? = null // touched on [handler] only
+    private var audioTrack = -1
+    private val pendingAudio = ArrayDeque<AudioSample>() // touched on [handler] only
+    private var sampleRate = 48_000
+    private var samplesRead = 0L // touched on the audio thread only
+    private var audioAnchorUs = -1L
+    private var lastAudioInPts = -1L
+    /** The clock the camera stamps its frames with, so sound can follow it. */
+    private var realtimeClock = false
+
+    private class AudioSample(val pts: Long, val flags: Int, val data: ByteArray)
 
     // Links encoder time (microseconds) to wall-clock time, once, so that
     // segment start times follow each other exactly.
@@ -89,6 +118,10 @@ class GaplessRecorder(
     @SuppressLint("MissingPermission") // MainActivity checks it before.
     fun start(
         segmentLengthMs: Long,
+        /** "back" or "front". */
+        facing: String,
+        /** Also record the microphone (permission already granted). */
+        withAudio: Boolean,
         onReady: (Map<String, Any?>) -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -96,16 +129,39 @@ class GaplessRecorder(
         onStartError = onError
         try {
             outputDir.mkdirs()
-            outputDir.listFiles()?.forEach { it.delete() } // leftovers of a previous run
+            if (!cleanedUp) {
+                // Leftovers of a previous run of the app. Only once: when
+                // recording restarts (camera switched, sound turned on), the
+                // buffer still uses the files already recorded.
+                outputDir.listFiles()?.forEach { it.delete() }
+                cleanedUp = true
+            }
 
             val manager = context.getSystemService(CameraManager::class.java)
-            val id = manager.cameraIdList.firstOrNull {
-                manager.getCameraCharacteristics(it)
-                    .get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-            } ?: manager.cameraIdList.firstOrNull()
+            fun facingOf(id: String) =
+                manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING)
+            val wanted = if (facing == "front") {
+                CameraCharacteristics.LENS_FACING_FRONT
+            } else {
+                CameraCharacteristics.LENS_FACING_BACK
+            }
+            val id = manager.cameraIdList.firstOrNull { facingOf(it) == wanted }
+                ?: manager.cameraIdList.firstOrNull()
                 ?: throw IllegalStateException("No camera found on this device.")
+            // Which directions exist, so Flutter knows if it can switch.
+            val facings = manager.cameraIdList.mapNotNull {
+                when (facingOf(it)) {
+                    CameraCharacteristics.LENS_FACING_BACK -> "back"
+                    CameraCharacteristics.LENS_FACING_FRONT -> "front"
+                    else -> null
+                }
+            }.distinct()
             val chars = manager.getCameraCharacteristics(id)
+            frontFacing = chars.get(CameraCharacteristics.LENS_FACING) ==
+                CameraCharacteristics.LENS_FACING_FRONT
             sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            realtimeClock = chars.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) ==
+                CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                 ?: throw IllegalStateException("Camera has no stream configuration.")
             val size = chooseSize(
@@ -133,6 +189,8 @@ class GaplessRecorder(
             encoder = codec
             encoderSurface = input
 
+            val audio = withAudio && startAudio()
+
             // Preview: a texture Flutter can draw (the `Texture` widget).
             val p = textures.createSurfaceProducer()
             p.setSize(size.width, size.height)
@@ -146,6 +204,9 @@ class GaplessRecorder(
                 "sensorOrientation" to sensorOrientation,
                 "handlesRotation" to p.handlesCropAndRotation(),
                 "displayRotation" to displayRotation(),
+                "facing" to if (frontFacing) "front" else "back",
+                "facings" to facings,
+                "audio" to audio,
             )
 
             context.getSystemService(DisplayManager::class.java)
@@ -214,6 +275,144 @@ class GaplessRecorder(
         )
     }
 
+    /** Opens the microphone and its AAC encoder; false if impossible. */
+    @SuppressLint("MissingPermission") // MainActivity checks it before.
+    private fun startAudio(): Boolean {
+        val channel = AudioFormat.CHANNEL_IN_MONO
+        val pcm = AudioFormat.ENCODING_PCM_16BIT
+        sampleRate = listOf(48_000, 44_100).firstOrNull {
+            AudioRecord.getMinBufferSize(it, channel, pcm) > 0
+        } ?: return false
+        var record: AudioRecord? = null
+        var codec: MediaCodec? = null
+        return try {
+            val minBuffer = AudioRecord.getMinBufferSize(sampleRate, channel, pcm)
+            // CAMCORDER: the microphone tuned for filming, if the phone has one.
+            record = AudioRecord(
+                MediaRecorder.AudioSource.CAMCORDER, sampleRate, channel, pcm,
+                maxOf(minBuffer * 4, 16_384),
+            )
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                throw IllegalStateException("Microphone unavailable.")
+            }
+            val fmt = MediaFormat.createAudioFormat(
+                MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1,
+            ).apply {
+                setInteger(
+                    MediaFormat.KEY_AAC_PROFILE,
+                    MediaCodecInfo.CodecProfileLevel.AACObjectLC,
+                )
+                setInteger(MediaFormat.KEY_BIT_RATE, 96_000)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 8_192)
+            }
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            val t = HandlerThread("GaplessAudio").apply { start() }
+            audioThread = t
+            codec.setCallback(audioCallback, Handler(t.looper))
+            codec.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            audioRecord = record
+            record.startRecording()
+            codec.start()
+            audioEncoder = codec
+            true
+        } catch (e: Exception) {
+            audioRecord = null
+            try { codec?.release() } catch (_: Exception) {}
+            try { record?.release() } catch (_: Exception) {}
+            audioThread?.quitSafely()
+            audioThread = null
+            false
+        }
+    }
+
+    /** Microphone time in the camera's clock (microseconds). */
+    private fun nowUs() =
+        (if (realtimeClock) SystemClock.elapsedRealtimeNanos() else System.nanoTime()) / 1000
+
+    private val audioCallback = object : MediaCodec.Callback() {
+        override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
+            try {
+                val record = audioRecord ?: return
+                val buffer = codec.getInputBuffer(index) ?: return
+                // Waits (on this audio thread) until enough sound is captured.
+                val bytes = record.read(buffer, minOf(buffer.remaining(), 4_096))
+                val n = maxOf(bytes, 0)
+                codec.queueInputBuffer(index, 0, n, audioPts(n / 2), 0)
+            } catch (_: Exception) {
+                // Stopping: the microphone or the encoder is already closed.
+            }
+        }
+
+        override fun onOutputFormatChanged(codec: MediaCodec, f: MediaFormat) {
+            handler.post { audioFormat = f }
+        }
+
+        override fun onOutputBufferAvailable(
+            codec: MediaCodec,
+            index: Int,
+            info: MediaCodec.BufferInfo,
+        ) {
+            try {
+                if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0) {
+                    val buffer = codec.getOutputBuffer(index)
+                    if (buffer != null) {
+                        val data = ByteArray(info.size)
+                        buffer.position(info.offset)
+                        buffer.get(data)
+                        val sample = AudioSample(info.presentationTimeUs, info.flags, data)
+                        handler.post { queueAudio(sample) }
+                    }
+                }
+                codec.releaseOutputBuffer(index, false)
+            } catch (_: IllegalStateException) {
+                // Encoder already stopped.
+            }
+        }
+
+        override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) {
+            report("Sound encoder error: " + e.diagnosticInfo)
+        }
+    }
+
+    /**
+     * Time of the first of [samples] new samples. Counting samples gives
+     * smooth timestamps; if the count drifts from the clock (> 100 ms),
+     * it is re-aligned.
+     */
+    private fun audioPts(samples: Int): Long {
+        val chunkUs = samples * 1_000_000L / sampleRate
+        val captured = nowUs() - chunkUs
+        var pts = audioAnchorUs + samplesRead * 1_000_000L / sampleRate
+        if (audioAnchorUs < 0 || abs(pts - captured) > 100_000) {
+            audioAnchorUs = captured - samplesRead * 1_000_000L / sampleRate
+            pts = captured
+        }
+        if (pts <= lastAudioInPts) pts = lastAudioInPts + 1
+        lastAudioInPts = pts
+        samplesRead += samples
+        return pts
+    }
+
+    private fun queueAudio(sample: AudioSample) {
+        if (stopped) return
+        pendingAudio.addLast(sample)
+        // Video stalled? Don't hold more than a few seconds of sound.
+        while (pendingAudio.size > 300) pendingAudio.removeFirst()
+    }
+
+    /** Writes the waiting sound recorded before [untilPts] into the current file. */
+    private fun flushAudio(untilPts: Long) {
+        while (pendingAudio.isNotEmpty() && pendingAudio.first().pts < untilPts) {
+            val a = pendingAudio.removeFirst()
+            val m = muxer ?: continue
+            if (audioTrack < 0 || a.pts < firstPts) continue
+            val info = MediaCodec.BufferInfo().apply {
+                set(0, a.data.size, a.pts - firstPts, a.flags)
+            }
+            m.writeSampleData(audioTrack, ByteBuffer.wrap(a.data), info)
+        }
+    }
+
     private val encoderCallback = object : MediaCodec.Callback() {
         override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
             // Not used: the camera feeds the encoder through its Surface.
@@ -254,6 +453,7 @@ class GaplessRecorder(
 
         if (muxer == null) {
             if (!key) return // A file must start with a keyframe.
+            if (audioEncoder != null && audioFormat == null) return // sound not ready yet
             if (anchorPts < 0) {
                 anchorPts = pts
                 anchorWallMs = System.currentTimeMillis()
@@ -264,6 +464,7 @@ class GaplessRecorder(
             if (key && elapsed >= segmentLengthUs - frameUs) {
                 // Switch files exactly on this keyframe: it ends the old
                 // segment and is the first frame of the new one.
+                flushAudio(pts) // sound before this moment belongs to the old file
                 closeSegment(endPts = pts)
                 openSegment(pts)
             } else if (!syncRequested && elapsed >= segmentLengthUs - 2 * frameUs) {
@@ -284,14 +485,24 @@ class GaplessRecorder(
         }
         muxer!!.writeSampleData(track, buffer, out)
         lastPts = pts
+        flushAudio(pts)
     }
 
     private fun openSegment(pts: Long) {
-        val f = File(outputDir, "seg_${counter++}.mp4")
+        // Unique names, also across restarts of the recorder.
+        val f = File(outputDir, "seg_${runId}_${counter++}.mp4")
         val m = MediaMuxer(f.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        // Tells players how to rotate the video to show it upright.
-        m.setOrientationHint((sensorOrientation - displayRotation() + 360) % 360)
+        // Tells players how to rotate the video to show it upright. A front
+        // camera faces the other way, so the phone's rotation counts the
+        // other way round.
+        val rotation = if (frontFacing) {
+            sensorOrientation + displayRotation()
+        } else {
+            sensorOrientation - displayRotation() + 360
+        }
+        m.setOrientationHint(rotation % 360)
         track = m.addTrack(format ?: throw IllegalStateException("Encoder format unknown."))
+        audioTrack = audioFormat?.let { m.addTrack(it) } ?: -1
         m.start()
         muxer = m
         file = f
@@ -325,8 +536,20 @@ class GaplessRecorder(
             try { session?.close() } catch (_: Exception) {}
             try { camera?.close() } catch (_: Exception) {}
             try {
-                if (muxer != null && lastPts >= firstPts) closeSegment(lastPts + frameUs)
+                if (muxer != null && lastPts >= firstPts) {
+                    flushAudio(lastPts + frameUs)
+                    closeSegment(lastPts + frameUs)
+                }
             } catch (_: Exception) {}
+            val record = audioRecord
+            audioRecord = null // the audio thread stops reading
+            try { record?.stop() } catch (_: Exception) {}
+            try { audioEncoder?.stop() } catch (_: Exception) {}
+            try { audioEncoder?.release() } catch (_: Exception) {}
+            try { record?.release() } catch (_: Exception) {}
+            audioThread?.quitSafely()
+            audioEncoder = null
+            pendingAudio.clear()
             try { encoder?.stop() } catch (_: Exception) {}
             try { encoder?.release() } catch (_: Exception) {}
             encoderSurface?.release()
@@ -384,5 +607,10 @@ class GaplessRecorder(
             ?: common.filter { area(it) <= max }.maxByOrNull(::area)
             ?: common.minByOrNull(::area)
             ?: throw IllegalStateException("No usable video size.")
+    }
+
+    private companion object {
+        /** True once old segment files were deleted, for this app process. */
+        var cleanedUp = false
     }
 }

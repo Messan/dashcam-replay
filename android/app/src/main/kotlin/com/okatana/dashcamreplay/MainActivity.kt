@@ -21,7 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var recorder: GaplessRecorder? = null
     private var events: EventChannel.EventSink? = null
-    private var permissionCallback: ((Boolean) -> Unit)? = null
+    private var permissionCallback: ((Set<String>) -> Unit)? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -43,11 +43,20 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "start" -> {
                     val segmentMs = call.argument<Number>("segmentMs")?.toLong() ?: 5000L
-                    withCameraPermission { granted ->
-                        if (!granted) {
+                    val facing = call.argument<String>("facing") ?: "back"
+                    val audio = call.argument<Boolean>("audio") ?: false
+                    val wanted = if (audio) {
+                        arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        arrayOf(Manifest.permission.CAMERA)
+                    }
+                    withPermissions(wanted) { granted ->
+                        if (Manifest.permission.CAMERA !in granted) {
                             result.error("permission", "Camera permission was refused.", null)
-                            return@withCameraPermission
+                            return@withPermissions
                         }
+                        // No microphone permission: record without sound.
+                        val withAudio = audio && Manifest.permission.RECORD_AUDIO in granted
                         recorder?.stop {}
                         val r = GaplessRecorder(
                             this,
@@ -57,6 +66,8 @@ class MainActivity : FlutterActivity() {
                         recorder = r
                         r.start(
                             segmentMs,
+                            facing,
+                            withAudio,
                             onReady = { info -> result.success(info) },
                             onError = { message -> result.error("camera", message, null) },
                         )
@@ -89,14 +100,20 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Asks for the camera permission if needed (the system dialog). */
-    private fun withCameraPermission(then: (Boolean) -> Unit) {
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            then(true)
+    /**
+     * Asks for the permissions not granted yet (the system dialog), then
+     * calls [then] with the ones granted.
+     */
+    private fun withPermissions(wanted: Array<String>, then: (Set<String>) -> Unit) {
+        val missing = wanted.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            then(wanted.toSet())
             return
         }
-        permissionCallback = then
-        requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST)
+        permissionCallback = { newlyGranted -> then(wanted.toSet() - missing.toSet() + newlyGranted) }
+        requestPermissions(missing.toTypedArray(), PERMISSION_REQUEST)
     }
 
     override fun onRequestPermissionsResult(
@@ -105,14 +122,17 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == CAMERA_REQUEST) {
+        if (requestCode == PERMISSION_REQUEST) {
             val callback = permissionCallback
             permissionCallback = null
-            callback?.invoke(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            val granted = permissions.filterIndexed { i, _ ->
+                grantResults.getOrNull(i) == PackageManager.PERMISSION_GRANTED
+            }.toSet()
+            callback?.invoke(granted)
         }
     }
 
     private companion object {
-        const val CAMERA_REQUEST = 42
+        const val PERMISSION_REQUEST = 42
     }
 }

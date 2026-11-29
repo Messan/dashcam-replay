@@ -40,6 +40,7 @@ class _DashcamAppState extends State<DashcamApp> {
   late final SegmentRecorder _recorder = SegmentRecorder(
     buffer: _buffer,
     segmentLength: AppConfig.segmentLength,
+    settings: widget.settings,
   );
 
   late final ClipStore _clips = ClipStore(

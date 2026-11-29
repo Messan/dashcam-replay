@@ -26,15 +26,31 @@ const Duration segmentOverlap = Duration(milliseconds: 500);
 /// The camera plugin keeps showing the preview; we open our own stream of
 /// the same camera for recording (browsers share a camera between streams).
 ///
+/// With [audio], the microphone is recorded too (if the browser allows it;
+/// [onStarted] tells whether it did).
+///
 /// Records until [stopSignal] completes, calling [onSegment] for each file.
 Future<void> recordSegments({
   required CameraController controller,
   required Duration segmentLength,
   required Future<void> stopSignal,
+  required bool audio,
+  required void Function(bool withSound) onStarted,
   required void Function(Segment segment) onSegment,
 }) async {
-  final stream = await _openStream(controller.description.name);
-  final mimeType = _pickMimeType();
+  final label = controller.description.name;
+  web.MediaStream stream;
+  var withSound = audio;
+  try {
+    stream = await _openStream(label, audio: audio);
+  } catch (_) {
+    if (!audio) rethrow;
+    // Microphone refused or missing: record the images only.
+    stream = await _openStream(label, audio: false);
+    withSound = false;
+  }
+  final mimeType = _pickMimeType(withSound);
+  onStarted(withSound);
 
   var stopped = false;
   unawaited(stopSignal.then((_) => stopped = true));
@@ -139,15 +155,16 @@ class _Take {
 }
 
 /// Opens the camera shown in the preview (matched by its label), in 720p
-/// like `ResolutionPreset.high`, without sound.
-Future<web.MediaStream> _openStream(String cameraLabel) async {
+/// like `ResolutionPreset.high`, with or without the microphone.
+Future<web.MediaStream> _openStream(String cameraLabel,
+    {required bool audio}) async {
   final devices = web.window.navigator.mediaDevices;
   String? deviceId;
   for (final d in (await devices.enumerateDevices().toDart).toDart) {
     if (d.kind == 'videoinput' && d.label == cameraLabel) deviceId = d.deviceId;
   }
   final constraints = {
-    'audio': false,
+    'audio': audio,
     'video': {
       'width': {'ideal': 1280},
       'height': {'ideal': 720},
@@ -158,9 +175,11 @@ Future<web.MediaStream> _openStream(String cameraLabel) async {
 }
 
 /// VP8 WebM first: cheap to encode (two encoders run during the overlap)
-/// and plays everywhere Chrome/Edge/Firefox do.
-String _pickMimeType() {
-  const candidates = [
+/// and plays everywhere Chrome/Edge/Firefox do. Safari (iPhone) records
+/// MP4. With sound, WebM carries it as Opus.
+String _pickMimeType(bool withSound) {
+  final candidates = [
+    if (withSound) 'video/webm;codecs=vp8,opus',
     'video/webm;codecs=vp8',
     'video/webm',
     'video/mp4',

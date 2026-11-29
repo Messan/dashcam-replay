@@ -148,11 +148,16 @@ class _LiveScreenState extends State<LiveScreen> {
                     runSpacing: 8,
                     children: [
                       if (recording)
-                        const HudPill(
+                        HudPill(
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            RecDot(),
-                            SizedBox(width: 6),
-                            Text('REC'),
+                            const RecDot(),
+                            const SizedBox(width: 6),
+                            const Text('REC'),
+                            // Microphone icon: the sound is recorded too.
+                            if (widget.recorder.soundOn) ...const [
+                              SizedBox(width: 6),
+                              Icon(Icons.mic, size: 14, color: Colors.white),
+                            ],
                           ]),
                         ),
                       HudPill(
@@ -232,6 +237,19 @@ class _LiveScreenState extends State<LiveScreen> {
                           child: OKatanaMark(size: 36),
                         ),
                       ),
+                    ),
+                  ),
+                ),
+              // Bottom-right, above the mark: switch camera (back ↔ front).
+              if (recording && widget.recorder.canSwitchCamera)
+                Positioned(
+                  right: 12,
+                  bottom: 76,
+                  child: SafeArea(
+                    child: HudIconButton(
+                      icon: Icons.cameraswitch_outlined,
+                      tooltip: 'Switch camera',
+                      onPressed: widget.recorder.switchCamera,
                     ),
                   ),
                 ),

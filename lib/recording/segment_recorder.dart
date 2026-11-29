@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../platform/segment_capture.dart';
+import '../settings/app_settings.dart';
 import 'native_capture.dart';
 import 'ring_buffer.dart';
 
@@ -19,11 +20,21 @@ enum RecorderStatus { idle, starting, recording, error }
 ///   (`lib/platform/segment_capture_web.dart`);
 /// * iPhone: camera plugin, stop + restart every [segmentLength], a small
 ///   gap at each switch (a native recorder comes in Phase 4).
+///
+/// The camera and the sound come from [settings]; when they change, the
+/// recorder restarts by itself (the buffer keeps what was recorded).
 class SegmentRecorder extends ChangeNotifier {
-  SegmentRecorder({required this.buffer, required this.segmentLength});
+  SegmentRecorder({
+    required this.buffer,
+    required this.segmentLength,
+    required this.settings,
+  }) {
+    settings.addListener(_onSettingsChanged);
+  }
 
   final RingBuffer buffer;
   final Duration segmentLength;
+  final AppSettings settings;
 
   /// Android uses the native recorder; other platforms the camera plugin.
   static bool get useNative =>
@@ -41,6 +52,25 @@ class SegmentRecorder extends ChangeNotifier {
   /// Native preview (Android) and the current screen rotation in degrees.
   NativePreview? get nativePreview => _nativePreview;
   int get displayRotation => _displayRotation;
+
+  // Camera choice. Native: the directions the phone has; camera plugin:
+  // the cameras one can switch between.
+  List<String> _facings = const [];
+  List<CameraDescription> _switchable = const [];
+
+  /// True when there is another camera to switch to.
+  bool get canSwitchCamera =>
+      useNative ? _facings.length > 1 : _switchable.length > 1;
+
+  bool _soundOn = false;
+
+  /// True while the sound is actually recorded (the microphone may have
+  /// been refused even though the setting is on).
+  bool get soundOn => _soundOn;
+
+  // The settings the current recording was started with.
+  bool? _startedSound;
+  String? _startedCamera;
 
   RecorderStatus _status = RecorderStatus.idle;
   RecorderStatus get status => _status;
@@ -61,23 +91,40 @@ class SegmentRecorder extends ChangeNotifier {
       return;
     }
     _setStatus(RecorderStatus.starting);
+    _startedSound = settings.recordSound;
+    _startedCamera = settings.camera;
     if (useNative) return _startNative();
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
         throw CameraException('noCamera', 'No camera found on this device.');
       }
-      // Prefer the back camera (the one facing the road).
-      final camera = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.back,
-        orElse: () => cameras.first,
+      _switchable = switchableCameras(cameras);
+      final camera = _switchable.firstWhere(
+        (c) => c.name == settings.camera,
+        // Otherwise the back camera (the one facing the road).
+        orElse: () => _switchable.firstWhere(
+          (c) => c.lensDirection == CameraLensDirection.back,
+          orElse: () => _switchable.first,
+        ),
       );
-      final controller = CameraController(
+      var controller = CameraController(
         camera,
         ResolutionPreset.high,
-        enableAudio: false, // Privacy default: no sound recording.
+        // iPhone app: the plugin records the sound itself. (The browser
+        // records with its own stream, see segment_capture_web.dart.)
+        enableAudio: settings.recordSound && !kIsWeb,
       );
-      await controller.initialize();
+      try {
+        await controller.initialize();
+      } on CameraException {
+        if (!controller.enableAudio) rethrow;
+        // Microphone refused: record the images only.
+        await controller.dispose();
+        controller = CameraController(camera, ResolutionPreset.high,
+            enableAudio: false);
+        await controller.initialize();
+      }
       await controller.prepareForVideoRecording();
       _controller = controller;
       _stopSignal = Completer<void>();
@@ -93,8 +140,10 @@ class SegmentRecorder extends ChangeNotifier {
   Future<void> _startNative() async {
     final native = NativeCapture();
     try {
-      final (preview, rotation) = await native.start(
+      final started = await native.start(
         segmentLength: segmentLength,
+        facing: settings.camera == 'front' ? 'front' : 'back',
+        audio: settings.recordSound,
         onSegment: buffer.add,
         onRotation: (degrees) {
           _displayRotation = degrees;
@@ -103,8 +152,10 @@ class SegmentRecorder extends ChangeNotifier {
         onError: _fail,
       );
       _native = native;
-      _nativePreview = preview;
-      _displayRotation = rotation;
+      _nativePreview = started.preview;
+      _displayRotation = started.displayRotation;
+      _facings = started.facings;
+      _soundOn = started.audio;
       _setStatus(RecorderStatus.recording);
     } on PlatformException catch (e) {
       await native.stop();
@@ -126,6 +177,7 @@ class SegmentRecorder extends ChangeNotifier {
     _stopSignal = null;
     await _controller?.dispose();
     _controller = null;
+    _soundOn = false;
     if (_status != RecorderStatus.error) _setStatus(RecorderStatus.idle);
   }
 
@@ -135,11 +187,52 @@ class SegmentRecorder extends ChangeNotifier {
         controller: _controller!,
         segmentLength: segmentLength,
         stopSignal: _stopSignal!.future,
+        audio: settings.recordSound,
+        onStarted: (withSound) {
+          _soundOn = withSound;
+          notifyListeners();
+        },
         onSegment: buffer.add,
       );
     } catch (e) {
       _fail('Recording failed: $e');
     }
+  }
+
+  /// Switches to the next camera (back → front → back…). The choice is
+  /// saved in the settings, which restarts the recording with it.
+  Future<void> switchCamera() async {
+    if (!canSwitchCamera) return;
+    if (useNative) {
+      final front = _nativePreview?.front ?? false;
+      await settings.setCamera(front ? 'back' : 'front');
+    } else {
+      final current = _controller?.description;
+      final i = _switchable.indexWhere((c) => c.name == current?.name);
+      await settings.setCamera(_switchable[(i + 1) % _switchable.length].name);
+    }
+  }
+
+  Future<void>? _restarting;
+
+  void _onSettingsChanged() {
+    if (_status != RecorderStatus.recording || _restarting != null) return;
+    if (settings.recordSound == _startedSound &&
+        settings.camera == _startedCamera) {
+      return;
+    }
+    _restarting = () async {
+      await stop();
+      await start();
+      _restarting = null;
+      _onSettingsChanged(); // changed again meanwhile?
+    }();
+  }
+
+  @override
+  void dispose() {
+    settings.removeListener(_onSettingsChanged);
+    super.dispose();
   }
 
   void _setStatus(RecorderStatus s) {
@@ -152,4 +245,21 @@ class SegmentRecorder extends ChangeNotifier {
     _error = message;
     _setStatus(RecorderStatus.error);
   }
+}
+
+/// The cameras the switch button cycles through: the simplest camera of
+/// each direction (back, front…). Phones often list several back cameras
+/// (wide, ultra-wide, telephoto…); the shortest name is the plain one
+/// ("Back Camera"). If all cameras face the same way (a computer with two
+/// webcams), all of them.
+@visibleForTesting
+List<CameraDescription> switchableCameras(List<CameraDescription> cameras) {
+  final byDirection = <CameraLensDirection, CameraDescription>{};
+  for (final c in cameras) {
+    final best = byDirection[c.lensDirection];
+    if (best == null || c.name.length < best.name.length) {
+      byDirection[c.lensDirection] = c;
+    }
+  }
+  return byDirection.length > 1 ? byDirection.values.toList() : cameras;
 }

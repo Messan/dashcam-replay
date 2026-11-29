@@ -60,10 +60,16 @@ class SettingsScreen extends StatelessWidget {
               trailing: Text(formatClock(AppConfig.maxBuffer)),
               subtitle: const Text('Adjustable in a later version'),
             ),
-            const ListTile(
-              leading: Icon(Icons.mic_off),
-              title: Text('Sound recording'),
-              trailing: Text('Off'),
+            SwitchListTile(
+              secondary: Icon(
+                  settings.recordSound ? Icons.mic : Icons.mic_off),
+              title: const Text('Record sound'),
+              subtitle: const Text(
+                'Also records what is said in the car. The microphone '
+                'permission is asked the first time.',
+              ),
+              value: settings.recordSound,
+              onChanged: settings.setRecordSound,
             ),
             const _Section('About'),
             const Padding(

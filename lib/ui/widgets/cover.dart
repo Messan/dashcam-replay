@@ -62,21 +62,32 @@ class CoverNativePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     var w = preview.width.toDouble();
     var h = preview.height.toDouble();
-    var sensor = preview.sensorOrientation;
+    final sensor = preview.sensorOrientation;
+    final int degrees;
+    var mirror = false;
     if (preview.handlesRotation) {
-      // Android already turned the image upright for a portrait phone.
+      // Android already turned the image upright for a portrait phone (and
+      // mirrored it for the front camera); only the screen rotation is left.
       if (sensor % 180 == 90) (w, h) = (h, w);
-      sensor = 0;
+      degrees = -displayRotation;
+    } else if (preview.front) {
+      // The front camera looks at you: the phone's rotation turns its image
+      // the other way, and a selfie preview is shown mirrored.
+      degrees = sensor + displayRotation;
+      mirror = true;
+    } else {
+      degrees = sensor - displayRotation;
     }
-    final turns = ((sensor - displayRotation) % 360 + 360) % 360 ~/ 90;
+    final turns = (degrees % 360 + 360) % 360 ~/ 90;
     final ratio = turns.isOdd ? h / w : w / h;
-    return _cover(
-      ratio,
-      RotatedBox(
-        quarterTurns: turns,
-        child: Texture(textureId: preview.textureId),
-      ),
+    Widget image = RotatedBox(
+      quarterTurns: turns,
+      child: Texture(textureId: preview.textureId),
     );
+    if (mirror) {
+      image = Transform.flip(flipX: true, child: image);
+    }
+    return _cover(ratio, image);
   }
 }
 
