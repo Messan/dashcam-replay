@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../build_info.dart';
 import '../config.dart';
 import '../settings/app_settings.dart';
+import 'app_colors.dart';
 import 'format.dart';
 import 'widgets/okatana_mark.dart';
 
@@ -89,6 +90,19 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       SizedBox(height: 4),
                       Text('With a wink to Contours O Katana ✂'),
+                      SizedBox(height: 8),
+                      // The salon's tagline (French version kept for the
+                      // translation: « Une coupe ratée, ça ne se rembobine
+                      // pas. Passez direct chez Contours O Katana. »).
+                      Text(
+                        "Can't rewind a bad haircut. "
+                        'Go straight to Contours O Katana.',
+                        style: TextStyle(
+                          color: AppColors.brand,
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                 ),
