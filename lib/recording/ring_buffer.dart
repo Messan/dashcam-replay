@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'segment.dart';
+import 'segment_timeline.dart';
 
 /// Keeps the most recent segments and throws away the old ones.
 ///
@@ -9,7 +10,7 @@ import 'segment.dart';
 /// yourself". It calls `notifyListeners()`, and widgets that listen to it
 /// (with `ListenableBuilder`) rebuild automatically. It's built into Flutter,
 /// so we don't need any extra state-management package.
-class RingBuffer extends ChangeNotifier {
+class RingBuffer extends ChangeNotifier implements SegmentTimeline {
   RingBuffer({required this.maxDuration, required this.onEvict});
 
   /// How much history to keep.
@@ -20,15 +21,17 @@ class RingBuffer extends ChangeNotifier {
 
   final List<Segment> _segments = [];
 
-  /// While > 0, old segments are kept even past [maxDuration]. The replay
-  /// screen uses this so the video it is playing isn't deleted under it.
+  /// While > 0, old segments are kept even past [maxDuration]. Replay and
+  /// clip saving use this so the video they need isn't deleted under them.
   int _holds = 0;
 
   /// Read-only view of the segments, oldest first.
+  @override
   List<Segment> get segments => List.unmodifiable(_segments);
 
   bool get isEmpty => _segments.isEmpty;
 
+  @override
   DateTime? get oldestStart => _segments.isEmpty ? null : _segments.first.start;
 
   /// How far back in time we can go from [now].
@@ -44,8 +47,10 @@ class RingBuffer extends ChangeNotifier {
   }
 
   /// Prevent deletion of old segments (call [release] when done).
+  @override
   void hold() => _holds++;
 
+  @override
   void release() {
     if (_holds > 0) _holds--;
     _trim();
@@ -59,14 +64,8 @@ class RingBuffer extends ChangeNotifier {
   ///
   /// DART CONCEPT: the return type `(int, Duration)?` is a *record*: a small
   /// anonymous tuple. Read it with `result.$1` and `result.$2`.
-  (int, Duration)? locate(DateTime t) {
-    for (var i = 0; i < _segments.length; i++) {
-      final s = _segments[i];
-      if (t.isBefore(s.start)) return (i, Duration.zero); // before / in a gap
-      if (s.contains(t)) return (i, t.difference(s.start));
-    }
-    return null;
-  }
+  @override
+  (int, Duration)? locate(DateTime t) => locateIn(_segments, t);
 
   void clear() {
     for (final s in _segments) {

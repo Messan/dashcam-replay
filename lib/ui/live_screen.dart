@@ -1,27 +1,39 @@
 import 'dart:async';
 
-import 'package:camera/camera.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../clips/clip_store.dart';
 import '../config.dart';
 import '../recording/ring_buffer.dart';
 import '../recording/segment_recorder.dart';
+import '../settings/app_settings.dart';
 import 'app_colors.dart';
+import 'clips_screen.dart';
 import 'format.dart';
 import 'replay_screen.dart';
+import 'settings_screen.dart';
+import 'widgets/cover.dart';
 import 'widgets/hud.dart';
 
-/// Screen 1 of the mockup: camera preview + rewind buttons.
+/// Screen 1 of the mockup: full-screen camera + time buttons.
 ///
 /// FLUTTER CONCEPT: `StatefulWidget`
 /// Unlike a StatelessWidget, this one owns a `State` object that survives
 /// redraws. We need it to start the camera once (`initState`), run a
 /// 1-second clock, and clean up when the screen goes away (`dispose`).
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, required this.recorder, required this.buffer});
+  const LiveScreen({
+    super.key,
+    required this.recorder,
+    required this.buffer,
+    required this.clips,
+    required this.settings,
+  });
 
   final SegmentRecorder recorder;
   final RingBuffer buffer;
+  final ClipStore clips;
+  final AppSettings settings;
 
   @override
   State<LiveScreen> createState() => _LiveScreenState();
@@ -42,7 +54,38 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void dispose() {
     _clock?.cancel();
+    _noticeTimer?.cancel();
     super.dispose();
+  }
+
+  /// A time button was tapped: save a clip or open replay, per settings.
+  void _onTimeButton(Duration back) {
+    switch (widget.settings.timeButtonAction) {
+      case TimeButtonAction.saveClip:
+        _saveClip(back);
+      case TimeButtonAction.replay:
+        _openReplay(back);
+    }
+  }
+
+  /// Short confirmation shown at the top for a few seconds after a save.
+  String? _notice;
+  bool _noticeIsError = false;
+  Timer? _noticeTimer;
+
+  Future<void> _saveClip(Duration back) async {
+    final clip = await widget.clips.saveLast(back);
+    if (!mounted) return;
+    _noticeTimer?.cancel();
+    setState(() {
+      _noticeIsError = clip == null;
+      _notice = clip == null
+          ? 'Could not save the clip'
+          : '✓ Clip saved: last ${formatRewind(back)}';
+    });
+    _noticeTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) setState(() => _notice = null);
+    });
   }
 
   void _openReplay(Duration back) {
@@ -52,18 +95,31 @@ class _LiveScreenState extends State<LiveScreen> {
     // recorder) keep running underneath, so recording never stops.
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ReplayScreen(
-        buffer: widget.buffer,
+        timeline: widget.buffer,
         target: DateTime.now().subtract(back),
       ),
     ));
   }
 
+  void _openClips() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => ClipsScreen(store: widget.clips),
+    ));
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SettingsScreen(settings: widget.settings),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    // ListenableBuilder rebuilds its `builder` whenever the recorder or
-    // the buffer calls notifyListeners().
+    // ListenableBuilder rebuilds its `builder` whenever one of these objects
+    // calls notifyListeners().
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.recorder, widget.buffer]),
+      listenable: Listenable.merge(
+          [widget.recorder, widget.buffer, widget.clips, widget.settings]),
       builder: (context, _) {
         final now = DateTime.now();
         var available = widget.buffer.available(now);
@@ -71,46 +127,92 @@ class _LiveScreenState extends State<LiveScreen> {
         final fill =
             available.inMilliseconds / AppConfig.maxBuffer.inMilliseconds;
         final recording = widget.recorder.status == RecorderStatus.recording;
+        final saving = widget.clips.pendingCount > 0;
+        final saveMode =
+            widget.settings.timeButtonAction == TimeButtonAction.saveClip;
 
         return Scaffold(
           backgroundColor: Colors.black,
           body: Stack(
             children: [
               Positioned.fill(child: _buildPreview()),
-              // Top-left: REC + buffer
+              // Top-left: REC + buffer (+ "Saving clip…")
               Positioned(
                 top: 12,
                 left: 12,
+                right: 150,
                 child: SafeArea(
-                  child: Row(children: [
-                    if (recording) ...[
-                      const HudPill(
-                        child: Row(children: [
-                          RecDot(),
-                          SizedBox(width: 6),
-                          Text('REC'),
-                        ]),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (recording)
+                        const HudPill(
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            RecDot(),
+                            SizedBox(width: 6),
+                            Text('REC'),
+                          ]),
+                        ),
+                      HudPill(
+                        child: Text(
+                          'Buffer ${formatClock(available)} / '
+                          '${formatClock(AppConfig.maxBuffer)}',
+                        ),
                       ),
-                      const SizedBox(width: 8),
+                      if (saving)
+                        const HudPill(
+                          color: AppColors.accent,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            ),
+                            SizedBox(width: 8),
+                            Text('Saving clip…'),
+                          ]),
+                        ),
+                      if (_notice != null && !saving)
+                        GestureDetector(
+                          onTap: _noticeIsError ? null : _openClips,
+                          child: HudPill(
+                            color:
+                                _noticeIsError ? AppColors.rec : AppColors.live,
+                            child: Text(_notice!),
+                          ),
+                        ),
                     ],
-                    HudPill(
-                      child: Text(
-                        'Buffer ${formatClock(available)} / '
-                        '${formatClock(AppConfig.maxBuffer)}',
-                      ),
-                    ),
-                  ]),
+                  ),
                 ),
               ),
-              // Top-right: clock
+              // Top-right: clock, clips, settings
               Positioned(
                 top: 12,
                 right: 12,
                 child: SafeArea(
-                  child: HudPill(child: Text(formatTimeOfDay(now))),
+                  child: Row(children: [
+                    HudPill(child: Text(formatTimeOfDay(now))),
+                    const SizedBox(width: 8),
+                    HudIconButton(
+                      icon: Icons.video_library_outlined,
+                      tooltip: 'Saved clips',
+                      badge: widget.clips.clips.length,
+                      onPressed: _openClips,
+                    ),
+                    const SizedBox(width: 8),
+                    HudIconButton(
+                      icon: Icons.settings,
+                      tooltip: 'Settings',
+                      onPressed: _openSettings,
+                    ),
+                  ]),
                 ),
               ),
-              // Bottom-left: rewind buttons
+              // Bottom-left: time buttons
               Positioned(
                 left: 12,
                 right: 12,
@@ -122,12 +224,13 @@ class _LiveScreenState extends State<LiveScreen> {
                     children: [
                       for (final back in AppConfig.rewindOptions)
                         HudButton(
-                          icon: Icons.replay,
+                          icon: saveMode ? Icons.save_alt : Icons.replay,
                           label: formatRewind(back),
                           // Disabled until the buffer holds that much video.
-                          onPressed: available >= back && !widget.buffer.isEmpty
-                              ? () => _openReplay(back)
-                              : null,
+                          onPressed:
+                              available >= back && !widget.buffer.isEmpty
+                                  ? () => _onTimeButton(back)
+                                  : null,
                         ),
                     ],
                   ),
@@ -159,7 +262,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (recorder.status == RecorderStatus.recording &&
         controller != null &&
         controller.value.isInitialized) {
-      return Center(child: CameraPreview(controller));
+      return CoverCameraPreview(controller: controller);
     }
 
     if (recorder.status == RecorderStatus.error) {

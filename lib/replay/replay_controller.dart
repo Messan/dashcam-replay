@@ -2,16 +2,22 @@ import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 
 import '../platform/segment_files.dart';
-import '../recording/ring_buffer.dart';
+import '../recording/segment_timeline.dart';
 
 /// Plays the buffered segments one after another, starting at a given time.
 ///
 /// To keep the switch between segments short, the *next* segment is loaded
 /// in advance while the current one plays ("preloading").
 class ReplayController extends ChangeNotifier {
-  ReplayController(this.buffer);
+  ReplayController(this.buffer, {this.endAt});
 
-  final RingBuffer buffer;
+  /// The live ring buffer or a saved clip.
+  final SegmentTimeline buffer;
+
+  /// Optional stop point (end of a clip). Playback pauses there.
+  final DateTime? endAt;
+
+  DateTime? _startAt;
 
   static const List<double> speeds = [1.0, 0.5, 0.25];
 
@@ -24,7 +30,7 @@ class ReplayController extends ChangeNotifier {
 
   double _speed = 1.0;
   bool _paused = false;
-  bool _reachedLive = false;
+  bool _reachedEnd = false;
   bool _advancing = false;
   bool _disposed = false;
   String? _error;
@@ -37,8 +43,8 @@ class ReplayController extends ChangeNotifier {
   bool get paused => _paused;
   String? get error => _error;
 
-  /// True when replay has caught up with the present: the UI goes back to live.
-  bool get reachedLive => _reachedLive;
+  /// True when playback ran past the last segment (caught up with live, or end of clip).
+  bool get reachedEnd => _reachedEnd;
 
   /// Wall-clock time of the frame currently on screen.
   DateTime? get playheadTime {
@@ -53,18 +59,29 @@ class ReplayController extends ChangeNotifier {
 
   /// Start replaying from [target].
   Future<void> begin(DateTime target) async {
+    _startAt = target;
     buffer.hold(); // Keep segments alive while we replay them.
     await jumpTo(target);
   }
 
   Future<void> jumpTo(DateTime target) async {
-    final hit = buffer.locate(target);
+    final end = endAt;
+    final hit = (end != null && !target.isBefore(end)) ? null : buffer.locate(target);
     if (hit == null) {
-      _reachedLive = true;
-      _notify();
+      _stopAtEnd();
       return;
     }
+    _reachedEnd = false;
     await _open(hit.$1, hit.$2);
+  }
+
+  /// Ran past the end: pause and flag it (the screen decides what to do).
+  void _stopAtEnd() {
+    if (_reachedEnd) return;
+    _reachedEnd = true;
+    _paused = true;
+    _current?.pause();
+    _notify();
   }
 
   Future<void> skip(Duration delta) async {
@@ -73,6 +90,12 @@ class ReplayController extends ChangeNotifier {
   }
 
   Future<void> togglePause() async {
+    // At the end of a clip, "Play" starts it again from the beginning.
+    if (_reachedEnd && _startAt != null) {
+      _paused = false;
+      await jumpTo(_startAt!);
+      return;
+    }
     _paused = !_paused;
     final c = _current;
     if (c != null) _paused ? await c.pause() : await c.play();
@@ -154,7 +177,11 @@ class ReplayController extends ChangeNotifier {
     if (c == null) return;
     final v = c.value;
     if (v.hasError) _error = v.errorDescription;
-    if (v.isCompleted && !_advancing) {
+    final end = endAt;
+    final ph = playheadTime;
+    if (end != null && ph != null && !ph.isBefore(end)) {
+      _stopAtEnd(); // End of the clip reached in the middle of a segment.
+    } else if (v.isCompleted && !_advancing && !_reachedEnd) {
       _advancing = true;
       _advance().whenComplete(() => _advancing = false);
     }
@@ -166,8 +193,7 @@ class ReplayController extends ChangeNotifier {
     if (next < buffer.segments.length) {
       await _open(next, Duration.zero);
     } else {
-      _reachedLive = true; // Nothing newer recorded yet.
-      _notify();
+      _stopAtEnd(); // Nothing newer recorded yet / end of clip.
     }
   }
 

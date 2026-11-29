@@ -1,0 +1,60 @@
+import 'package:camera/camera.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
+
+// Make camera preview and replay video fill the whole screen, cropping the
+// edges instead of showing black bars (like a phone's camera app).
+//
+// FLUTTER CONCEPT: FittedBox(fit: BoxFit.cover)
+// We give the video a box with its *own* proportions, then FittedBox scales
+// that box until it covers all the available space; ClipRect cuts off what
+// sticks out.
+
+/// Full-screen camera preview.
+class CoverCameraPreview extends StatelessWidget {
+  const CoverCameraPreview({super.key, required this.controller});
+
+  final CameraController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = controller.value;
+    // CameraPreview shows the image rotated to match how the phone is held:
+    // in landscape it uses the camera's aspect ratio, in portrait the inverse.
+    final orientation = value.lockedCaptureOrientation ?? value.deviceOrientation;
+    final landscape = orientation == DeviceOrientation.landscapeLeft ||
+        orientation == DeviceOrientation.landscapeRight;
+    final ratio = landscape ? value.aspectRatio : 1 / value.aspectRatio;
+    return _cover(ratio, CameraPreview(controller));
+  }
+}
+
+/// Full-screen video player.
+class CoverVideo extends StatelessWidget {
+  const CoverVideo({super.key, required this.controller});
+
+  final VideoPlayerController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = controller.value.aspectRatio;
+    return _cover(ratio, VideoPlayer(controller));
+  }
+}
+
+Widget _cover(double aspectRatio, Widget child) {
+  if (!aspectRatio.isFinite || aspectRatio <= 0) return Center(child: child);
+  return ClipRect(
+    child: SizedBox.expand(
+      child: FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: 1000 * aspectRatio,
+          height: 1000,
+          child: child,
+        ),
+      ),
+    ),
+  );
+}

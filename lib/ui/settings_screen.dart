@@ -1,0 +1,91 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../config.dart';
+import '../settings/app_settings.dart';
+import 'format.dart';
+
+/// Settings. For now only the time-button behaviour is configurable; buffer
+/// length, resolution, etc. come in Phase 3.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key, required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => ListView(
+          children: [
+            const _Section('Time buttons (15s, 30s, 1m, 1m50)'),
+            // FLUTTER CONCEPT: RadioGroup
+            // Wraps several radio buttons so only one can be selected; it
+            // holds the current value and reports changes.
+            RadioGroup<TimeButtonAction>(
+              groupValue: settings.timeButtonAction,
+              onChanged: (value) {
+                if (value != null) settings.setTimeButtonAction(value);
+              },
+              child: const Column(
+                children: [
+                  RadioListTile<TimeButtonAction>(
+                    value: TimeButtonAction.saveClip,
+                    secondary: Icon(Icons.save_alt),
+                    title: Text('Save clip (default)'),
+                    subtitle: Text(
+                      'Keeps the last seconds as a clip. The live view '
+                      'continues; watch clips later from the clips screen.',
+                    ),
+                  ),
+                  RadioListTile<TimeButtonAction>(
+                    value: TimeButtonAction.replay,
+                    secondary: Icon(Icons.replay),
+                    title: Text('Open replay'),
+                    subtitle: Text(
+                      'Shows the past seconds on screen right away. '
+                      'Recording continues in the background.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const _Section('Recording'),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('Buffer length'),
+              trailing: Text(formatClock(AppConfig.maxBuffer)),
+              subtitle: const Text('Adjustable in a later version'),
+            ),
+            const ListTile(
+              leading: Icon(Icons.mic_off),
+              title: Text('Sound recording'),
+              trailing: Text('Off'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+        child: Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            fontSize: 12,
+            letterSpacing: 1,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      );
+}

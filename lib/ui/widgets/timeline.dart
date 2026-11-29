@@ -3,28 +3,34 @@ import 'package:material_ui/material_ui.dart';
 import '../app_colors.dart';
 import '../format.dart';
 
-/// Horizontal bar covering the whole buffer, from the oldest footage (left)
-/// to LIVE (right). Tap anywhere to jump there.
+/// Horizontal bar from [start] (left) to [end] (right). Tap to jump.
+///
+/// Live mode labels: −2:00 … LIVE. Clip mode labels: 0:00 … 0:30.
 class ReplayTimeline extends StatelessWidget {
   const ReplayTimeline({
     super.key,
-    required this.oldest,
-    required this.now,
+    required this.start,
+    required this.end,
     required this.playhead,
     required this.onSeek,
+    this.live = true,
   });
 
-  final DateTime oldest;
-  final DateTime now;
+  final DateTime start;
+  final DateTime end;
   final DateTime playhead;
   final ValueChanged<DateTime> onSeek;
+  final bool live;
 
   @override
   Widget build(BuildContext context) {
-    final spanMs = now.difference(oldest).inMilliseconds;
+    final spanMs = end.difference(start).inMilliseconds;
     final fraction = spanMs <= 0
         ? 1.0
-        : (playhead.difference(oldest).inMilliseconds / spanMs).clamp(0.0, 1.0);
+        : (playhead.difference(start).inMilliseconds / spanMs).clamp(0.0, 1.0);
+
+    String at(double f) =>
+        formatClock(Duration(milliseconds: (spanMs * f).round()));
 
     // FLUTTER CONCEPT: LayoutBuilder
     // Gives us the actual width available, so we can turn a tap position
@@ -33,7 +39,7 @@ class ReplayTimeline extends StatelessWidget {
       final width = box.maxWidth;
       void seekAt(double dx) {
         final f = (dx / width).clamp(0.0, 1.0);
-        onSeek(oldest.add(Duration(milliseconds: (spanMs * f).round())));
+        onSeek(start.add(Duration(milliseconds: (spanMs * f).round())));
       }
 
       return GestureDetector(
@@ -65,7 +71,7 @@ class ReplayTimeline extends StatelessWidget {
                 child: Container(
                   height: 6,
                   decoration: BoxDecoration(
-                    color: AppColors.replay,
+                    color: live ? AppColors.replay : AppColors.accent,
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -82,7 +88,8 @@ class ReplayTimeline extends StatelessWidget {
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.replay.withValues(alpha: 0.6),
+                        color: (live ? AppColors.replay : AppColors.accent)
+                            .withValues(alpha: 0.6),
                         spreadRadius: 4,
                       ),
                     ],
@@ -96,11 +103,16 @@ class ReplayTimeline extends StatelessWidget {
                 top: 26,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    for (final f in [1.0, 0.75, 0.5, 0.25])
-                      _label('−${formatClock(Duration(milliseconds: (spanMs * f).round()))}'),
-                    _label('LIVE', color: AppColors.live),
-                  ],
+                  children: live
+                      ? [
+                          for (final f in [1.0, 0.75, 0.5, 0.25])
+                            _label('−${at(f)}'),
+                          _label('LIVE', color: AppColors.live),
+                        ]
+                      : [
+                          for (final f in [0.0, 0.25, 0.5, 0.75, 1.0])
+                            _label(at(f)),
+                        ],
                 ),
               ),
             ],
@@ -112,6 +124,7 @@ class ReplayTimeline extends StatelessWidget {
 
   Widget _label(String text, {Color color = Colors.white70}) => Text(
         text,
-        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+        style:
+            TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
       );
 }

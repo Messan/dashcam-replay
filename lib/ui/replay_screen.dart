@@ -1,24 +1,35 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:video_player/video_player.dart';
 
-import '../recording/ring_buffer.dart';
+import '../clips/clip.dart';
+import '../recording/segment_timeline.dart';
 import '../replay/replay_controller.dart';
 import 'app_colors.dart';
 import 'format.dart';
+import 'widgets/cover.dart';
 import 'widgets/hud.dart';
 import 'widgets/timeline.dart';
 
-/// Screen 2 of the mockup: plays back the buffer from [target].
+/// Plays video from [timeline], starting at [target].
 ///
-/// Recording continues in the background (the live screen and recorder are
-/// still alive underneath this screen in the Navigator stack).
+/// Two uses:
+/// * live replay (`clip == null`): timeline = the ring buffer, amber frame,
+///   "REPLAY · −0:30", LIVE button. Recording continues underneath.
+/// * saved clip (`clip != null`): blue frame, "CLIP · 0:12 / 0:30", Close.
 class ReplayScreen extends StatefulWidget {
-  const ReplayScreen({super.key, required this.buffer, required this.target});
+  const ReplayScreen({
+    super.key,
+    required this.timeline,
+    required this.target,
+    this.clip,
+  });
 
-  final RingBuffer buffer;
+  final SegmentTimeline timeline;
   final DateTime target;
+  final Clip? clip;
+
+  bool get isClip => clip != null;
 
   @override
   State<ReplayScreen> createState() => _ReplayScreenState();
@@ -32,19 +43,20 @@ class _ReplayScreenState extends State<ReplayScreen> {
   @override
   void initState() {
     super.initState();
-    _replay = ReplayController(widget.buffer);
+    _replay = ReplayController(widget.timeline, endAt: widget.clip?.to);
     _replay.addListener(_onReplayChanged);
     _replay.begin(widget.target);
     // Keep "−0:31" and the timeline moving even while the video is paused.
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
   }
 
-  /// When replay catches up with the present, return to live automatically.
+  /// Live replay caught up with the present: go back to live.
+  /// (A clip instead stays paused on its last frame, with a Replay button.)
   void _onReplayChanged() {
-    if (_replay.reachedLive) _goLive();
+    if (_replay.reachedEnd && !widget.isClip) _close();
   }
 
-  void _goLive() {
+  void _close() {
     if (_leaving || !mounted) return;
     _leaving = true;
     Navigator.of(context).pop();
@@ -60,43 +72,53 @@ class _ReplayScreenState extends State<ReplayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final frameColor = widget.isClip ? AppColors.accent : AppColors.replay;
+
     return ListenableBuilder(
       listenable: _replay,
       builder: (context, _) {
         final now = DateTime.now();
         final video = _replay.video;
         final playhead = _replay.playheadTime;
-        final oldest = widget.buffer.oldestStart;
-        final behind = playhead == null ? null : now.difference(playhead);
+        final clip = widget.clip;
+        final start = clip?.from ?? widget.timeline.oldestStart;
+        final end = clip?.to ?? now;
+
+        final String badge;
+        if (playhead == null) {
+          badge = widget.isClip ? 'CLIP' : 'REPLAY';
+        } else if (clip != null) {
+          var pos = playhead.difference(clip.from);
+          if (pos.isNegative) pos = Duration.zero;
+          if (pos > clip.duration) pos = clip.duration;
+          badge = 'CLIP · ${formatClock(pos)} / ${formatClock(clip.duration)}';
+        } else {
+          badge = 'REPLAY · −${formatClock(now.difference(playhead))}';
+        }
 
         return Scaffold(
           backgroundColor: Colors.black,
           body: Stack(
             children: [
-              // Video
+              // Video, filling the screen
               Positioned.fill(
-                child: Center(
-                  child: video != null && video.value.isInitialized
-                      ? AspectRatio(
-                          aspectRatio: video.value.aspectRatio,
-                          child: VideoPlayer(video),
-                        )
-                      : _replay.error != null
-                          ? Text(
-                              _replay.error!,
-                              style: const TextStyle(color: Colors.white70),
-                            )
-                          : const CircularProgressIndicator(
-                              color: AppColors.replay,
-                            ),
-                ),
+                child: video != null && video.value.isInitialized
+                    ? CoverVideo(controller: video)
+                    : Center(
+                        child: _replay.error != null
+                            ? Text(
+                                _replay.error!,
+                                style: const TextStyle(color: Colors.white70),
+                              )
+                            : CircularProgressIndicator(color: frameColor),
+                      ),
               ),
-              // Amber frame: "you are NOT looking at live video"
+              // Colored frame: "you are NOT looking at live video"
               Positioned.fill(
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      border: Border.all(color: AppColors.replay, width: 4),
+                      border: Border.all(color: frameColor, width: 4),
                     ),
                   ),
                 ),
@@ -109,20 +131,22 @@ class _ReplayScreenState extends State<ReplayScreen> {
                 child: SafeArea(
                   child: Row(
                     children: [
-                      const HudPill(
-                        child: Row(children: [
-                          RecDot(size: 7),
-                          SizedBox(width: 6),
-                          Text('REC continues'),
-                        ]),
-                      ),
+                      if (!widget.isClip)
+                        const HudPill(
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            RecDot(size: 7),
+                            SizedBox(width: 6),
+                            Text('REC continues'),
+                          ]),
+                        ),
                       const Spacer(),
                       HudPill(
-                        color: AppColors.replay,
-                        foreground: const Color(0xFF1B1D22),
+                        color: frameColor,
+                        foreground: widget.isClip
+                            ? Colors.white
+                            : const Color(0xFF1B1D22),
                         child: Text(
-                          '${_replay.paused ? '⏸' : '⏪'} REPLAY · '
-                          '${behind == null ? '…' : '−${formatClock(behind)}'}',
+                          '${_replay.paused ? '⏸' : (widget.isClip ? '▶' : '⏪')} $badge',
                         ),
                       ),
                       const Spacer(),
@@ -147,11 +171,12 @@ class _ReplayScreenState extends State<ReplayScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (oldest != null && playhead != null)
+                      if (start != null && playhead != null)
                         ReplayTimeline(
-                          oldest: oldest,
-                          now: now,
+                          start: start,
+                          end: end,
                           playhead: playhead,
+                          live: !widget.isClip,
                           onSeek: _replay.jumpTo,
                         ),
                       const SizedBox(height: 8),
@@ -160,7 +185,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
                         runSpacing: 8,
                         alignment: WrapAlignment.spaceBetween,
                         children: [
-                          Wrap(spacing: 8, children: [
+                          Wrap(spacing: 8, runSpacing: 8, children: [
                             HudButton(
                               icon: Icons.replay_5,
                               label: '5s',
@@ -168,10 +193,16 @@ class _ReplayScreenState extends State<ReplayScreen> {
                                   _replay.skip(const Duration(seconds: -5)),
                             ),
                             HudButton(
-                              icon: _replay.paused
-                                  ? Icons.play_arrow
-                                  : Icons.pause,
-                              label: _replay.paused ? 'Play' : 'Pause',
+                              icon: _replay.reachedEnd
+                                  ? Icons.replay
+                                  : _replay.paused
+                                      ? Icons.play_arrow
+                                      : Icons.pause,
+                              label: _replay.reachedEnd
+                                  ? 'Replay'
+                                  : _replay.paused
+                                      ? 'Play'
+                                      : 'Pause',
                               onPressed: _replay.togglePause,
                             ),
                             HudButton(
@@ -186,12 +217,18 @@ class _ReplayScreenState extends State<ReplayScreen> {
                               onPressed: _replay.cycleSpeed,
                             ),
                           ]),
-                          HudButton(
-                            icon: Icons.circle,
-                            label: 'LIVE',
-                            color: AppColors.live,
-                            onPressed: _goLive,
-                          ),
+                          widget.isClip
+                              ? HudButton(
+                                  icon: Icons.close,
+                                  label: 'Close',
+                                  onPressed: _close,
+                                )
+                              : HudButton(
+                                  icon: Icons.circle,
+                                  label: 'LIVE',
+                                  color: AppColors.live,
+                                  onPressed: _close,
+                                ),
                         ],
                       ),
                     ],

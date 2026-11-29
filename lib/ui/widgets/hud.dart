@@ -59,6 +59,68 @@ class RecDot extends StatelessWidget {
   }
 }
 
+/// Round icon button (settings, clips) with an optional number badge.
+class HudIconButton extends StatelessWidget {
+  const HudIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.badge,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final VoidCallback onPressed;
+  final int? badge;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = Material(
+      color: AppColors.hudBackground,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(icon, color: Colors.white, size: 20),
+        ),
+      ),
+    );
+    return Tooltip(
+      message: tooltip ?? '',
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          button,
+          if (badge != null && badge! > 0)
+            Positioned(
+              right: -4,
+              top: -4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$badge',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Big touch-friendly button. Pass `onPressed: null` to show it disabled.
 class HudButton extends StatelessWidget {
   const HudButton({
