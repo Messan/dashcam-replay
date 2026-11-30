@@ -148,8 +148,12 @@ flowchart TD
 The APK is the Android app file. It's not on the Play Store yet, so it is
 installed by hand ("sideloading").
 
-1. Get `app-release.apk` (built in section 7, in
-   `build/app/outputs/flutter-apk/`).
+1. Get the APK (built in section 7, in `build/apks/`). There are two:
+   - `dashcam-replay-<version>-arm64.apk` (~18 MB): use this one, it works
+     on almost every phone made since 2017;
+   - `dashcam-replay-<version>-universal.apk` (~49 MB): only if the phone
+     says **App not installed** with the first one (old 32-bit phones).
+     Nobody needs to know their phone's processor.
 2. Copy it to the phone: USB cable, Google Drive, or by sending it to
    yourself (email, WhatsApp...).
 3. Open it on the phone. Android asks to allow **installing unknown apps**
@@ -279,12 +283,14 @@ flutter test        # unit tests
 ### Build
 
 ```bash
-# Android APK (release, smaller and faster; signed with the debug key)
+# The two APKs to share (arm64 + universal), with the version, commit
+# and date shown in Settings > About (Git Bash, ~10 min)
+tool/build-apks.sh
+# → build/apks/dashcam-replay-<version>-arm64.apk and -universal.apk
+
+# Or a single universal APK (release, signed with the debug key)
 flutter build apk --release
 # → build/app/outputs/flutter-apk/app-release.apk
-
-# One smaller APK per processor type (most phones: arm64-v8a)
-flutter build apk --release --split-per-abi
 
 # Web version
 flutter build web --release
@@ -364,7 +370,8 @@ that contain device paths with `MSYS_NO_PATHCONV=1`.
 - **Website:** every push to the `main` branch on GitHub rebuilds and
   publishes https://messan.github.io/dashcam-replay/ (about 3 minutes; see
   the repository's **Actions** tab).
-- **Android APK:** build it (section 7) and share the file. For the Play
+- **Android APK:** build both with `tool/build-apks.sh` (section 7) and
+  share the arm64 one (the universal one as a fallback). For the Play
   Store, a proper signing key and a store listing are needed (Phase 4).
 - **iPhone:** Phase 4 (Mac or Codemagic, Apple Developer account).
 

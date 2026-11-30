@@ -27,6 +27,21 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // arm64-only APK (tool/build-apks.sh runs
+        // `flutter build apk --target-platform android-arm64`): Flutter then
+        // packs its own engine for arm64 only, but plugins would still add
+        // their small libraries for 32-bit and x86. A 32-bit phone would
+        // then install the APK and crash on launch, instead of refusing it
+        // ("App not installed") so the tester knows to use the universal APK.
+        // (abiFilters can't be used: the Flutter plugin resets them.)
+        if (project.findProperty("target-platform") == "android-arm64") {
+            packaging {
+                jniLibs {
+                    excludes += listOf("lib/armeabi-v7a/**", "lib/x86_64/**", "lib/x86/**")
+                }
+            }
+        }
     }
 
     buildTypes {

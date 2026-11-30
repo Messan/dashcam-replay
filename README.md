@@ -51,6 +51,8 @@ flutter test               # unit tests
 flutter test tool/generate_icons_test.dart   # regenerate app icons from the mark
 ```
 
+To share the Android app with testers, `tool/build-apks.sh` (Git Bash) builds `build/apks/dashcam-replay-<version>-arm64.apk` (~18 MB, almost every phone) and `-universal.apk` (~49 MB, fallback for old phones).
+
 Settings > About shows the version, commit and build date. The GitHub deployment passes them with `--dart-define` (see `.github/workflows/deploy-web.yml`); a local build without them shows "Built locally". To set them locally (bash):
 
 ```

@@ -643,8 +643,18 @@ flowchart LR
   `.github/workflows/deploy-web.yml`: tests, `flutter build web` with the
   build info and `--base-href /dashcam-replay/`, then publication on GitHub
   Pages.
-- **Android APK:** `flutter build apk --release` (signed with the debug key:
-  fine for testing, not for the Play Store).
+- **Android APK:** `tool/build-apks.sh` builds two release APKs into
+  `build/apks/` (signed with the debug key: fine for testing, not for the
+  Play Store):
+  - **arm64** (`--target-platform android-arm64`, ~18 MB): the one to share;
+  - **universal** (all three processor types, ~49 MB): fallback for old
+    32-bit phones, Chromebooks, emulators.
+
+  It does **not** use `--split-per-abi`: that adds 1000/2000/4000 to each
+  APK's build number, so a phone with the arm64 APK would refuse the
+  universal one (or the next release) as a downgrade. On the Play Store an
+  **AAB** (`flutter build appbundle`) replaces both: Google cuts it per
+  phone.
 - **iPhone test build:** `.github/workflows/build-ios.yml` (run by hand from
   the Actions tab, or `gh workflow run build-ios.yml`) builds an **unsigned**
   `.ipa` on a GitHub macOS machine (~5 min). It is signed and installed from
