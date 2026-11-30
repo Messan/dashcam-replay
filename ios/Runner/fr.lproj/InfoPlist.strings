@@ -1,0 +1,3 @@
+/* Textes des autorisations affichés par iOS, en français. */
+"NSCameraUsageDescription" = "La caméra filme la route en continu pour que vous puissiez revoir les dernières minutes.";
+"NSMicrophoneUsageDescription" = "Utilisé seulement si vous activez « Enregistrer le son » dans les Réglages.";

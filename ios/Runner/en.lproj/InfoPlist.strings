@@ -1,0 +1,3 @@
+/* Permission texts shown by iOS, in English. Same keys as Info.plist. */
+"NSCameraUsageDescription" = "The camera records the road continuously so you can replay the last minutes.";
+"NSMicrophoneUsageDescription" = "Used only if you enable sound recording in the settings.";

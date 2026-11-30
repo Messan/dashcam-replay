@@ -767,8 +767,8 @@ doesn't need to change.
 - **Translations:** the Android notification follows the **phone's**
   language (Android resources), not the in-app Language setting. Technical
   error details coming from the system stay in English, under a translated
-  title. The iPhone permission texts (camera, microphone) are English only
-  for now (they need `InfoPlist.strings` files added in Xcode).
+  title. The iPhone permission texts (camera, microphone) follow the
+  **phone's** language too (`InfoPlist.strings`, read by iOS itself).
 
 ---
 
@@ -802,6 +802,7 @@ pickers). `locale: null` means "use the phone's language".
 | Flutter screens | gen-l10n | `lib/l10n/app_en.arb`, `app_fr.arb`, `l10n.yaml` |
 | Android notification | Android resources | `res/values/strings.xml`, `res/values-fr/strings.xml` |
 | iPhone | `CFBundleLocalizations` in `Info.plist` (en, fr) | without it iOS reports English to Flutter |
+| iPhone permission prompts | `InfoPlist.strings` (same keys as `Info.plist`) | `ios/Runner/en.lproj/`, `ios/Runner/fr.lproj/`, listed in `project.pbxproj` |
 
 **Adding a text:**
 1. Add the key to `app_en.arb` (with an `@key` description and placeholders
@@ -812,6 +813,8 @@ pickers). `locale: null` means "use the phone's language".
 
 **Adding a language** (e.g. German): create `app_de.arb` with every key,
 add `de` to `CFBundleLocalizations` in `ios/Runner/Info.plist`, add
+`ios/Runner/de.lproj/InfoPlist.strings` (and register it in
+`project.pbxproj`: easiest with Xcode, or copy the `fr` entries), add
 `res/values-de/strings.xml`, and add `german('de', 'Deutsch')` to
 `AppLanguage`.
 
