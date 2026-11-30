@@ -156,12 +156,24 @@ class SettingsScreen extends StatelessWidget {
             SelectionArea(
               child: ListTile(
                 leading: const Icon(Icons.info_outline),
-                title: Text(l.version(BuildInfo.versionLabel)),
-                subtitle: Text(
-                  BuildInfo.isDevBuild
-                      ? l.builtLocally
-                      : 'Commit ${BuildInfo.shortCommit}'
-                            '${BuildInfo.date.isEmpty ? '' : ' · ${BuildInfo.date}'}',
+                // One text with a line break (not title + subtitle): two
+                // separate texts would be copied glued together.
+                title: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: l.version(BuildInfo.versionLabel)),
+                      TextSpan(
+                        text: BuildInfo.isDevBuild
+                            ? '\n${l.builtLocally}'
+                            : '\nCommit ${BuildInfo.shortCommit}'
+                                  '${BuildInfo.date.isEmpty ? '' : ' · ${BuildInfo.date}'}',
+                        // Same look as a ListTile subtitle.
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 trailing: BuildInfo.isDevBuild
                     ? null
