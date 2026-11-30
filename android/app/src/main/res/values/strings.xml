@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts shown by the Android side (the recording notification).
+     French versions: values-fr/strings.xml. Android picks them from the
+     phone's language. The Flutter screens use lib/l10n/*.arb instead. -->
+<resources>
+    <string name="channel_recording">Recording</string>
+    <string name="channel_recording_description">Shown while the dashcam records</string>
+    <string name="notification_title">Dashcam Replay is recording</string>
+    <string name="notification_text">The last minutes are kept. Tap to open.</string>
+    <string name="notification_stop">Stop recording</string>
+</resources>

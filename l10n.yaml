@@ -1,0 +1,10 @@
+# Translations: `flutter pub get` / `flutter run` generate
+# lib/l10n/app_localizations*.dart from the .arb files in lib/l10n/.
+# English (app_en.arb) is the template: add a text there first, then its
+# French version in app_fr.arb.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+# AppLocalizations.of(context) never returns null (English is the fallback).
+nullable-getter: false

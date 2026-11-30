@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_recording">Enregistrement</string>
+    <string name="channel_recording_description">Affichée pendant que la dashcam enregistre</string>
+    <string name="notification_title">Dashcam Replay enregistre</string>
+    <string name="notification_text">Les dernières minutes sont gardées. Touchez pour ouvrir.</string>
+    <string name="notification_stop">Arrêter l\'enregistrement</string>
+</resources>

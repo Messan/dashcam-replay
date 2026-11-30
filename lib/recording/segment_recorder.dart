@@ -114,7 +114,15 @@ class SegmentRecorder extends ChangeNotifier {
   RecorderStatus get status => _status;
 
   String? _error;
+
+  /// What went wrong, as the system reported it (English, technical).
   String? get error => _error;
+
+  bool _permissionDenied = false;
+
+  /// The camera permission was refused: the screen then explains how to
+  /// allow it (in the user's language) instead of showing [error].
+  bool get permissionDenied => _permissionDenied;
 
   Completer<void>? _stopSignal;
   Future<void>? _loopDone;
@@ -174,7 +182,7 @@ class SegmentRecorder extends ChangeNotifier {
       _setStatus(RecorderStatus.recording);
       _loopDone = _recordLoop();
     } on CameraException catch (e) {
-      _fail(e.description ?? e.code);
+      _fail(e.description ?? e.code, code: e.code);
     } catch (e) {
       _fail('$e');
     }
@@ -209,7 +217,7 @@ class SegmentRecorder extends ChangeNotifier {
       _setStatus(RecorderStatus.recording);
     } on PlatformException catch (e) {
       await native.stop();
-      _fail(e.message ?? e.code);
+      _fail(e.message ?? e.code, code: e.code);
     }
   }
 
@@ -305,12 +313,21 @@ class SegmentRecorder extends ChangeNotifier {
 
   void _setStatus(RecorderStatus s) {
     _status = s;
-    if (s != RecorderStatus.error) _error = null;
+    if (s != RecorderStatus.error) {
+      _error = null;
+      _permissionDenied = false;
+    }
     notifyListeners();
   }
 
-  void _fail(String message) {
+  /// [code]: the error code, when there is one. Camera permission refusals
+  /// are recognized from it (Android: "permission"; camera plugin:
+  /// "CameraAccessDenied…") or from the message (browsers: NotAllowedError).
+  void _fail(String message, {String? code}) {
     _error = message;
+    _permissionDenied = RegExp(r'permission|AccessDenied|NotAllowed',
+            caseSensitive: false)
+        .hasMatch('${code ?? ''} $message');
     _setStatus(RecorderStatus.error);
   }
 }

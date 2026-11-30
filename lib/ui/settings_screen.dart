@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../build_info.dart';
+import '../l10n/app_localizations.dart';
 import '../settings/app_settings.dart';
 import 'app_colors.dart';
 import 'widgets/okatana_mark.dart';
@@ -15,13 +16,17 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // FLUTTER CONCEPT: AppLocalizations
+    // The texts of the current language, generated from lib/l10n/*.arb.
+    // `l.settings` is "Settings" in English, "Réglages" in French.
+    final l = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l.settings)),
       body: ListenableBuilder(
         listenable: settings,
         builder: (context, _) => ListView(
           children: [
-            const _Section('Time buttons (15s, 30s, 1m, 1m50)'),
+            _Section(l.sectionTimeButtons),
             // FLUTTER CONCEPT: RadioGroup
             // Wraps several radio buttons so only one can be selected; it
             // holds the current value and reports changes.
@@ -30,51 +35,39 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (value) {
                 if (value != null) settings.setTimeButtonAction(value);
               },
-              child: const Column(
+              child: Column(
                 children: [
                   RadioListTile<TimeButtonAction>(
                     value: TimeButtonAction.saveClip,
-                    secondary: Icon(Icons.save_alt),
-                    title: Text('Save clip (default)'),
-                    subtitle: Text(
-                      'Keeps the last seconds as a clip. The live view '
-                      'continues; watch clips later from the clips screen.',
-                    ),
+                    secondary: const Icon(Icons.save_alt),
+                    title: Text(l.saveClipTitle),
+                    subtitle: Text(l.saveClipSubtitle),
                   ),
                   RadioListTile<TimeButtonAction>(
                     value: TimeButtonAction.replay,
-                    secondary: Icon(Icons.replay),
-                    title: Text('Open replay'),
-                    subtitle: Text(
-                      'Shows the past seconds on screen right away. '
-                      'Recording continues in the background.',
-                    ),
+                    secondary: const Icon(Icons.replay),
+                    title: Text(l.openReplayTitle),
+                    subtitle: Text(l.openReplaySubtitle),
                   ),
                 ],
               ),
             ),
-            const _Section('Recording'),
+            _Section(l.sectionRecording),
             ListTile(
               leading: const Icon(Icons.history),
-              title: const Text('Buffer length'),
-              subtitle: const Text(
-                'How far back you can go. Longer uses more storage '
-                '(memory in the browser: about 20 MB per minute).',
-              ),
+              title: Text(l.bufferLengthTitle),
+              subtitle: Text(l.bufferLengthSubtitle),
               trailing: _Choice<int>(
                 value: settings.bufferLength.inMinutes,
                 values: AppSettings.bufferChoices,
-                label: (m) => '$m min',
+                label: l.minutes,
                 onChanged: settings.setBufferMinutes,
               ),
             ),
             ListTile(
               leading: const Icon(Icons.high_quality_outlined),
-              title: const Text('Video quality'),
-              subtitle: const Text(
-                '1080p is sharper (licence plates) but makes bigger files '
-                'and a warmer phone.',
-              ),
+              title: Text(l.videoQualityTitle),
+              subtitle: Text(l.videoQualitySubtitle),
               trailing: _Choice<VideoQuality>(
                 value: settings.quality,
                 values: VideoQuality.values,
@@ -85,35 +78,40 @@ class SettingsScreen extends StatelessWidget {
             SwitchListTile(
               secondary: Icon(
                   settings.recordSound ? Icons.mic : Icons.mic_off),
-              title: const Text('Record sound'),
-              subtitle: const Text(
-                'Also records what is said in the car. The microphone '
-                'permission is asked the first time.',
-              ),
+              title: Text(l.recordSoundTitle),
+              subtitle: Text(l.recordSoundSubtitle),
               value: settings.recordSound,
               onChanged: settings.setRecordSound,
             ),
-            const _Section('Display'),
+            _Section(l.sectionDisplay),
             SwitchListTile(
               secondary: const Icon(Icons.screen_lock_landscape_outlined),
-              title: const Text('Always landscape'),
-              subtitle: const Text(
-                'For a phone mounted sideways. Phone app only.',
-              ),
+              title: Text(l.alwaysLandscapeTitle),
+              subtitle: Text(l.alwaysLandscapeSubtitle),
               value: settings.orientation == ScreenOrientation.landscape,
               onChanged: (on) => settings.setOrientation(
                   on ? ScreenOrientation.landscape : ScreenOrientation.auto),
             ),
             SwitchListTile(
               secondary: const Icon(Icons.light_mode_outlined),
-              title: const Text('Keep screen on'),
-              subtitle: const Text(
-                'The screen stays on while the live view is shown.',
-              ),
+              title: Text(l.keepScreenOnTitle),
+              subtitle: Text(l.keepScreenOnSubtitle),
               value: settings.keepScreenOn,
               onChanged: settings.setKeepScreenOn,
             ),
-            const _Section('About'),
+            ListTile(
+              leading: const Icon(Icons.translate),
+              title: Text(l.languageTitle),
+              trailing: _Choice<AppLanguage>(
+                value: settings.language,
+                values: AppLanguage.values,
+                label: (lang) => lang == AppLanguage.system
+                    ? l.languageSystem
+                    : lang.nativeName,
+                onChanged: settings.setLanguage,
+              ),
+            ),
+            _Section(l.sectionAbout),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: Row(children: [
@@ -147,10 +145,10 @@ class SettingsScreen extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Icons.info_outline),
-              title: Text('Version ${BuildInfo.versionLabel}'),
+              title: Text(l.version(BuildInfo.versionLabel)),
               subtitle: Text(
                 BuildInfo.isDevBuild
-                    ? 'Built locally'
+                    ? l.builtLocally
                     : 'Commit ${BuildInfo.shortCommit}'
                         '${BuildInfo.date.isEmpty ? '' : ' · ${BuildInfo.date}'}',
               ),
@@ -198,10 +196,8 @@ Future<void> _openInstagram() => launchUrl(
     );
 
 /// The salon's tagline; the salon's name is a link to its Instagram.
-///
-/// French version, kept for the translation:
-/// « Une coupe ratée, ça ne se rembobine pas. Passez direct chez
-/// Contours O Katana. »
+/// The sentence before the name is translated (`taglineStart`); the name
+/// stays the same in every language.
 ///
 /// FLUTTER CONCEPT: `Text.rich` and `TextSpan`
 /// One text made of pieces with their own style. A piece can react to taps
@@ -235,7 +231,7 @@ class _TaglineState extends State<_Tagline> {
           fontWeight: FontWeight.w600,
         ),
         children: [
-          const TextSpan(text: "Can't rewind a bad haircut. Go straight to "),
+          TextSpan(text: AppLocalizations.of(context).taglineStart),
           TextSpan(
             text: 'Contours O Katana',
             style: const TextStyle(

@@ -4,7 +4,7 @@ How to use the app, and how to run it in each environment: on an Android
 phone, in a browser, on an iPhone, in the Android emulator, and from the
 source code.
 
-Version described: 0.3.0.
+Version described: 0.4.0.
 
 ---
 
@@ -90,6 +90,7 @@ underneath). Tap **Live** to come back.
 | Record sound | Off by default (it also records passengers). The microphone permission is asked the first time |
 | Always landscape | For a phone mounted sideways (phone app only) |
 | Keep screen on | The screen stays on while recording (on by default) |
+| Language | Phone language (default), English or Français |
 | About | Version and commit (tap to see the code), the salon's Instagram |
 
 ### Recording in the background (Android)
@@ -202,9 +203,27 @@ background (recording restarts by itself when you come back, but the time
 in between is not recorded). Zoom 2× works on recent iOS; 0.5× is not
 available yet.
 
-A real iPhone app (with gapless recording) is planned for Phase 4. Building
-it requires a Mac (Xcode) or a cloud build service such as Codemagic, and an
-Apple Developer account to install it on phones.
+### Test version of the iPhone app (without a Mac)
+
+The current app can also be installed as a real iPhone app for testing:
+
+1. **Build:** GitHub → Actions → **Build iOS (unsigned IPA)** → **Run
+   workflow** (about 5 minutes). Download the **dashcam-replay-ios**
+   artifact and unzip it: `dashcam-replay-unsigned.ipa`.
+2. **Install from Windows:** install iTunes and iCloud from apple.com (not
+   the Microsoft Store) and **Sideloadly**. Plug in the iPhone, drag the
+   `.ipa` into Sideloadly, enter an Apple Account, click Start.
+3. **On the iPhone:** Settings → Privacy & Security → **Developer Mode** (iOS
+   16+), then Settings → General → VPN & Device Management → trust the
+   developer.
+
+With a free Apple Account the app stops opening after **7 days**: install
+it again (clips are kept). This version still uses the camera plugin (a
+short gap at each segment) and stops recording when the screen locks.
+
+A real iPhone app (with gapless recording) is planned for Phase 4.
+Publishing it (TestFlight, App Store) requires an Apple Developer account
+($99/year).
 
 ---
 

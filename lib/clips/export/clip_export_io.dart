@@ -24,7 +24,7 @@ Future<ExportReady> prepareClipExport(Clip clip) async {
       'fromMs': clip.from.millisecondsSinceEpoch,
       'toMs': clip.to.millisecondsSinceEpoch,
     });
-    return ExportReady(message: 'Saved in the gallery:\n$where');
+    return ExportReady(galleryPath: where);
   } on PlatformException catch (e) {
     throw Exception(e.message ?? e.code);
   }

@@ -59,12 +59,10 @@ Future<ExportReady> prepareClipExport(Clip clip) async {
     name,
     web.FilePropertyBag(type: mime),
   );
-  final mb = (video.length / (1024 * 1024)).toStringAsFixed(1);
-
   final share = _isPhone() && _canShare(file);
   return ExportReady(
-    message: 'Video ready ($mb MB).',
-    actionLabel: share ? 'Share / Save video' : 'Download',
+    sizeMb: video.length / (1024 * 1024),
+    share: share,
     deliver: () => share ? _share(file) : _download(file, name),
   );
 }

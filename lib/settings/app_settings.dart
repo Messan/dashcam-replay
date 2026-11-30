@@ -34,6 +34,24 @@ enum ScreenOrientation {
   landscape,
 }
 
+/// The app's language.
+enum AppLanguage {
+  /// Follows the phone (or browser) language; English if it is neither
+  /// English nor French. Default.
+  system(null, ''),
+  english('en', 'English'),
+  french('fr', 'Français');
+
+  const AppLanguage(this.code, this.nativeName);
+
+  /// Language code ('en', 'fr'), null for [system].
+  final String? code;
+
+  /// The language's name in that language (not translated, so people can
+  /// find their own language whatever the current one is).
+  final String nativeName;
+}
+
 /// User settings, remembered between launches.
 ///
 /// `shared_preferences` is a small key/value store: Android/iOS preferences
@@ -48,6 +66,7 @@ class AppSettings extends ChangeNotifier {
   static const _kQuality = 'quality';
   static const _kOrientation = 'orientation';
   static const _kKeepScreenOn = 'keepScreenOn';
+  static const _kLanguage = 'language';
 
   /// The buffer lengths offered (minutes).
   static const bufferChoices = [2, 5, 10];
@@ -60,6 +79,7 @@ class AppSettings extends ChangeNotifier {
   VideoQuality _quality = VideoQuality.hd720;
   ScreenOrientation _orientation = ScreenOrientation.auto;
   bool _keepScreenOn = true;
+  AppLanguage _language = AppLanguage.system;
 
   TimeButtonAction get timeButtonAction => _timeButtonAction;
 
@@ -81,6 +101,8 @@ class AppSettings extends ChangeNotifier {
   /// Keep the screen from turning off while the live view is shown.
   bool get keepScreenOn => _keepScreenOn;
 
+  AppLanguage get language => _language;
+
   static Future<AppSettings> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -101,7 +123,9 @@ class AppSettings extends ChangeNotifier {
             byName(VideoQuality.values, _kQuality, VideoQuality.hd720)
         .._orientation = byName(
             ScreenOrientation.values, _kOrientation, ScreenOrientation.auto)
-        .._keepScreenOn = prefs.getBool(_kKeepScreenOn) ?? true;
+        .._keepScreenOn = prefs.getBool(_kKeepScreenOn) ?? true
+        .._language =
+            byName(AppLanguage.values, _kLanguage, AppLanguage.system);
     } catch (_) {
       // Storage unavailable (e.g. private browsing): use defaults.
       return AppSettings._(null);
@@ -148,5 +172,11 @@ class AppSettings extends ChangeNotifier {
     _keepScreenOn = value;
     notifyListeners();
     await _prefs?.setBool(_kKeepScreenOn, value);
+  }
+
+  Future<void> setLanguage(AppLanguage value) async {
+    _language = value;
+    notifyListeners();
+    await _prefs?.setString(_kLanguage, value.name);
   }
 }

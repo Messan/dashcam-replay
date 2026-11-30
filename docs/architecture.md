@@ -5,7 +5,7 @@ It explains **what each part does, why it was built that way, and how the
 parts talk to each other**. Flutter concepts are explained the first time
 they appear, so a developer new to Flutter can follow.
 
-Version described: 0.3.0.
+Version described: 0.4.0.
 
 ---
 
@@ -30,6 +30,7 @@ Version described: 0.3.0.
 17. [Tests and how to verify changes](#17-tests-and-how-to-verify-changes)
 18. [Recipes: adding common features](#18-recipes-adding-common-features)
 19. [Known limitations and traps](#19-known-limitations-and-traps)
+20. [Translations (English, French)](#20-translations-english-french)
 
 ---
 
@@ -110,6 +111,7 @@ lib/
     clip*.dart                saving and listing clips
     export/                   exporting a clip as one video
   settings/app_settings.dart  user settings (saved on the device)
+  l10n/                     translations: app_en.arb, app_fr.arb (+ generated code)
   ui/                       screens and widgets
 android/app/src/main/kotlin/com/okatana/dashcamreplay/
   MainActivity.kt           Android screen + bridge to Dart
@@ -119,7 +121,8 @@ android/app/src/main/kotlin/com/okatana/dashcamreplay/
 test/                       unit tests
 tool/generate_icons_test.dart  regenerates the app icons
 web/                        browser shell (index.html, manifest, icons)
-ios/                        iPhone project (not built yet)
+ios/                        iPhone project (built unsigned by build-ios.yml)
+l10n.yaml                   translation generator settings
 ```
 
 **Rule of thumb:** UI code never talks to a platform directly. It talks to
@@ -580,6 +583,7 @@ browser).
 | Video quality | `VideoQuality` | 720p | `SegmentRecorder` (restart) |
 | Orientation | `ScreenOrientation` | auto | `SystemChrome` (via `main.dart`) |
 | Keep screen on | bool | on | `LiveScreen` (`wakelock_plus`) |
+| Language | `AppLanguage` | phone language | `MaterialApp.locale` (via `main.dart`) |
 
 **Adding a setting** is described in [recipe 18.1](#181-add-a-setting).
 
@@ -629,8 +633,8 @@ flowchart LR
 
 ## 16. Build, version and deployment
 
-- **Version:** `version: 0.3.0+3` in `pubspec.yaml` = version name 0.3.0,
-  build number 3. Android refuses to install a lower build number over a
+- **Version:** `version: 0.4.0+4` in `pubspec.yaml` = version name 0.4.0,
+  build number 4. Android refuses to install a lower build number over a
   higher one, so always increase it.
 - **Build info:** `--dart-define=APP_VERSION=… GIT_COMMIT=… BUILD_DATE=…`
   become constants in `lib/build_info.dart`, shown in Settings > About.
@@ -641,6 +645,11 @@ flowchart LR
   Pages.
 - **Android APK:** `flutter build apk --release` (signed with the debug key:
   fine for testing, not for the Play Store).
+- **iPhone test build:** `.github/workflows/build-ios.yml` (run by hand from
+  the Actions tab, or `gh workflow run build-ios.yml`) builds an **unsigned**
+  `.ipa` on a GitHub macOS machine (~5 min). It is signed and installed from
+  Windows with Sideloadly and a free Apple Account; the app then works for
+  7 days. See [user-manual.md](user-manual.md#6-iphone).
 - **Icons:** `flutter test tool/generate_icons_test.dart` regenerates web and
   Android icons from the mark.
 
@@ -652,7 +661,8 @@ See [user-manual.md](user-manual.md) for the exact commands.
 
 - `flutter analyze` must report no issues.
 - `flutter test` runs the unit tests: ring buffer (trimming, hold, keepFrom,
-  locate), clip store (waiting for the current segment), camera switch rule.
+  locate), clip store (waiting for the current segment), camera switch rule,
+  and the settings screen in English and French.
 - **Manual checks that matter** (the camera can't be unit-tested):
   - Android emulator: the back camera shows a virtual room. Install with
     `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
@@ -683,6 +693,13 @@ See [user-manual.md](user-manual.md) for the exact commands.
      `main.dart`;
    - if it's **UI only**, read it in the screen (it's in the
      `ListenableBuilder`'s listenables).
+
+### 18.1b Add or change a text the user sees
+
+Never write user-visible text directly in a widget: add it to
+`lib/l10n/app_en.arb` and `lib/l10n/app_fr.arb`, then use
+`AppLocalizations.of(context).yourKey`. See
+[section 20](#20-translations-english-french).
 
 ### 18.2 Add a time button (e.g. 5 min)
 
@@ -737,3 +754,56 @@ doesn't need to change.
   app is visible.
 - **Do not** call `navigator.share` or trigger downloads after an `await` in
   the browser: they need a fresh user tap.
+- **Translations:** the Android notification follows the **phone's**
+  language (Android resources), not the in-app Language setting. Technical
+  error details coming from the system stay in English, under a translated
+  title. The iPhone permission texts (camera, microphone) are English only
+  for now (they need `InfoPlist.strings` files added in Xcode).
+
+---
+
+## 20. Translations (English, French)
+
+The app speaks English and French. By default it follows the phone (or
+browser) language, with English for any other language; Settings >
+Language can force one.
+
+```mermaid
+flowchart LR
+  A["lib/l10n/app_en.arb<br/>(template)"] --> G["flutter gen-l10n<br/>(runs with pub get / run / build)"]
+  B["lib/l10n/app_fr.arb"] --> G
+  G --> C["app_localizations*.dart<br/>(generated)"]
+  C --> W["Widgets:<br/>AppLocalizations.of(context).settings"]
+  S["AppSettings.language"] --> M["MaterialApp.locale"]
+  M --> W
+```
+
+**FLUTTER CONCEPT: localization (l10n).** Texts live in `.arb` files (JSON:
+one key per text). Flutter generates a class with one getter per key
+(`l.settings`), or a method when the text has a placeholder
+(`l.clipSaved('30s')` for `"✓ Clip saved: last {duration}"`).
+`MaterialApp` gets the supported languages and the "delegates" that load
+the texts: ours (`AppLocalizations.delegate`) and Flutter's own
+(`GlobalMaterialLocalizations.delegates`, for built-in buttons and
+pickers). `locale: null` means "use the phone's language".
+
+| Where | Mechanism | Files |
+|---|---|---|
+| Flutter screens | gen-l10n | `lib/l10n/app_en.arb`, `app_fr.arb`, `l10n.yaml` |
+| Android notification | Android resources | `res/values/strings.xml`, `res/values-fr/strings.xml` |
+| iPhone | `CFBundleLocalizations` in `Info.plist` (en, fr) | without it iOS reports English to Flutter |
+
+**Adding a text:**
+1. Add the key to `app_en.arb` (with an `@key` description and placeholders
+   if needed), then the French text to `app_fr.arb`.
+2. Run `flutter pub get` (or just `flutter run`): the code is regenerated.
+3. Use `AppLocalizations.of(context).key` in the widget (remove `const` from
+   the widgets that now use it).
+
+**Adding a language** (e.g. German): create `app_de.arb` with every key,
+add `de` to `CFBundleLocalizations` in `ios/Runner/Info.plist`, add
+`res/values-de/strings.xml`, and add `german('de', 'Deutsch')` to
+`AppLanguage`.
+
+**Numbers and dates:** use `NumberFormat` / `DateFormat` from `intl` with
+the current locale (e.g. the export size: "12.4 MB" / "12,4 Mo").

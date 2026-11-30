@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../clips/clip.dart';
+import '../l10n/app_localizations.dart';
 import '../recording/segment_timeline.dart';
 import '../replay/replay_controller.dart';
 import 'app_colors.dart';
@@ -77,6 +78,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     return ListenableBuilder(
       listenable: _replay,
       builder: (context, _) {
+        final l = AppLocalizations.of(context);
         final now = DateTime.now();
         final video = _replay.video;
         final playhead = _replay.playheadTime;
@@ -107,7 +109,9 @@ class _ReplayScreenState extends State<ReplayScreen> {
                     : Center(
                         child: _replay.error != null
                             ? Text(
-                                _replay.error!,
+                                // Translated title + technical detail.
+                                '${l.cannotPlay}\n${_replay.error!}',
+                                textAlign: TextAlign.center,
                                 style: const TextStyle(color: Colors.white70),
                               )
                             : CircularProgressIndicator(color: frameColor),
@@ -132,11 +136,11 @@ class _ReplayScreenState extends State<ReplayScreen> {
                   child: Row(
                     children: [
                       if (!widget.isClip)
-                        const HudPill(
+                        HudPill(
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            RecDot(size: 7),
-                            SizedBox(width: 6),
-                            Text('REC continues'),
+                            const RecDot(size: 7),
+                            const SizedBox(width: 6),
+                            Text(l.recContinues),
                           ]),
                         ),
                       const Spacer(),
@@ -199,10 +203,10 @@ class _ReplayScreenState extends State<ReplayScreen> {
                                       ? Icons.play_arrow
                                       : Icons.pause,
                               label: _replay.reachedEnd
-                                  ? 'Replay'
+                                  ? l.replayAgain
                                   : _replay.paused
-                                      ? 'Play'
-                                      : 'Pause',
+                                      ? l.play
+                                      : l.pause,
                               onPressed: _replay.togglePause,
                             ),
                             HudButton(
@@ -220,12 +224,12 @@ class _ReplayScreenState extends State<ReplayScreen> {
                           widget.isClip
                               ? HudButton(
                                   icon: Icons.close,
-                                  label: 'Close',
+                                  label: l.close,
                                   onPressed: _close,
                                 )
                               : HudButton(
                                   icon: Icons.circle,
-                                  label: 'LIVE',
+                                  label: l.live,
                                   color: AppColors.live,
                                   onPressed: _close,
                                 ),

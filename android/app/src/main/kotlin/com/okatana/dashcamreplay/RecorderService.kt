@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.util.Log
 import android.view.Display
 import android.view.Surface
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -49,7 +48,6 @@ object Recording {
     /** Stops recording; tells Dart if it was stopped from the notification. */
     fun stop(fromNotification: Boolean, done: () -> Unit = {}) {
         val r = recorder
-        Log.i("RecorderService", "stop (notification=$fromNotification, recorder=${r != null})")
         recorder = null
         if (fromNotification) events?.success(mapOf("type" to "stopped"))
         if (r == null) done() else r.stop(done)
@@ -105,9 +103,9 @@ class RecorderService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Recording",
+                    getString(R.string.channel_recording),
                     NotificationManager.IMPORTANCE_LOW, // no sound, no pop-up
-                ).apply { description = "Shown while the dashcam records" },
+                ).apply { description = getString(R.string.channel_recording_description) },
             )
         }
         val open = PendingIntent.getActivity(
@@ -129,19 +127,18 @@ class RecorderService : Service() {
         }
         return builder
             .setSmallIcon(R.drawable.ic_stat_recording)
-            .setContentTitle("Dashcam Replay is recording")
-            .setContentText("The last minutes are kept. Tap to open.")
+            .setContentTitle(getString(R.string.notification_title))
+            .setContentText(getString(R.string.notification_text))
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(
-                Notification.Action.Builder(null, "Stop recording", stop).build(),
+                Notification.Action.Builder(null, getString(R.string.notification_stop), stop).build(),
             )
             .build()
     }
 
     /** The app was swiped away from the recent apps: quit for real. */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        Log.i("RecorderService", "task removed")
         Recording.stop(fromNotification = false) {
             FlutterEngineCache.getInstance().get(Recording.ENGINE_ID)?.destroy()
             FlutterEngineCache.getInstance().remove(Recording.ENGINE_ID)
@@ -150,7 +147,6 @@ class RecorderService : Service() {
     }
 
     override fun onDestroy() {
-        Log.i("RecorderService", "destroyed")
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()

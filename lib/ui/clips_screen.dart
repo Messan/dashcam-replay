@@ -1,9 +1,11 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../clips/clip.dart';
 import '../clips/clip_store.dart';
 import '../clips/clip_timeline.dart';
 import '../clips/export/clip_export.dart';
+import '../l10n/app_localizations.dart';
 import 'format.dart';
 import 'replay_screen.dart';
 
@@ -25,19 +27,20 @@ class ClipsScreen extends StatelessWidget {
 
   Future<void> _confirmDelete(BuildContext context, Clip clip) async {
     // FLUTTER CONCEPT: showDialog returns a Future with the user's answer.
+    final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete this clip?'),
+        title: Text(l.deleteClipQuestion),
         content: Text(_title(clip)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(l.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(l.delete),
           ),
         ],
       ),
@@ -61,8 +64,9 @@ class ClipsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved clips')),
+      appBar: AppBar(title: Text(l.savedClips)),
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
@@ -70,22 +74,16 @@ class ClipsScreen extends StatelessWidget {
           return ListView(
             children: [
               if (!store.storage.persistent)
-                const ListTile(
-                  leading: Icon(Icons.info_outline),
-                  title: Text('Browser version'),
-                  subtitle: Text(
-                    'Clips are kept only until you close or reload this tab.',
-                  ),
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: Text(l.browserVersionTitle),
+                  subtitle: Text(l.browserVersionSubtitle),
                 ),
               if (clips.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(32),
+                Padding(
+                  padding: const EdgeInsets.all(32),
                   child: Center(
-                    child: Text(
-                      'No clips yet.\nTap a time button (15s, 30s, …) on the '
-                      'live screen to save the last seconds.',
-                      textAlign: TextAlign.center,
-                    ),
+                    child: Text(l.noClips, textAlign: TextAlign.center),
                   ),
                 ),
               for (final clip in clips)
@@ -100,12 +98,12 @@ class ClipsScreen extends StatelessWidget {
                       if (canExportClips)
                         IconButton(
                           icon: const Icon(Icons.file_download_outlined),
-                          tooltip: 'Export video',
+                          tooltip: l.exportVideo,
                           onPressed: () => _export(context, clip),
                         ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline),
-                        tooltip: 'Delete',
+                        tooltip: l.delete,
                         onPressed: () => _confirmDelete(context, clip),
                       ),
                     ],
@@ -141,31 +139,32 @@ class _ExportDialogState extends State<_ExportDialog> {
     return FutureBuilder<ExportReady>(
       future: _ready,
       builder: (context, snap) {
+        final l = AppLocalizations.of(context);
         final ready = snap.data;
         final deliver = ready?.deliver;
         final Widget content;
         if (snap.hasError) {
-          content = Text('Export failed: ${snap.error}');
+          content = Text(l.exportFailed(_errorText(snap.error)));
         } else if (ready == null) {
-          content = const Row(children: [
-            SizedBox(
+          content = Row(children: [
+            const SizedBox(
               width: 20,
               height: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
-            SizedBox(width: 16),
-            Text('Preparing the video…'),
+            const SizedBox(width: 16),
+            Flexible(child: Text(l.preparingVideo)),
           ]);
         } else {
-          content = Text(ready.message);
+          content = Text(_message(context, ready));
         }
         return AlertDialog(
-          title: const Text('Export video'),
+          title: Text(l.exportVideo),
           content: content,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text(ready != null && deliver == null ? 'OK' : 'Close'),
+              child: Text(ready != null && deliver == null ? l.ok : l.close),
             ),
             if (deliver != null)
               FilledButton(
@@ -174,11 +173,27 @@ class _ExportDialogState extends State<_ExportDialog> {
                   deliver().catchError((_) {});
                   Navigator.pop(context);
                 },
-                child: Text(ready?.actionLabel ?? 'Save'),
+                child: Text(ready!.share ? l.shareOrSaveVideo : l.download),
               ),
           ],
         );
       },
     );
   }
+
+  /// "Saved in the gallery: …" (Android) or "Video ready (12.4 MB)."
+  /// (browser), in the user's language.
+  static String _message(BuildContext context, ExportReady ready) {
+    final l = AppLocalizations.of(context);
+    final size = ready.sizeMb;
+    if (size == null) return l.savedInGallery(ready.galleryPath ?? '');
+    // FLUTTER CONCEPT: NumberFormat (package intl)
+    // Writes numbers the local way: "12.4" in English, "12,4" in French.
+    final locale = Localizations.localeOf(context).toString();
+    return l.videoReady(NumberFormat('0.0', locale).format(size));
+  }
+
+  /// Drops Dart's "Exception: " prefix from the technical message.
+  static String _errorText(Object? error) =>
+      '$error'.replaceFirst(RegExp(r'^Exception: '), '');
 }

@@ -1,0 +1,103 @@
+{
+  "@@locale": "en",
+
+  "clipSaveFailed": "Could not save the clip",
+  "clipSaved": "✓ Clip saved: last {duration}",
+  "@clipSaved": {
+    "description": "Confirmation after a time button saved a clip.",
+    "placeholders": { "duration": { "type": "String", "example": "30s" } }
+  },
+  "bufferPill": "Buffer {available} / {max}",
+  "@bufferPill": {
+    "description": "Live screen: how much video the ring buffer holds.",
+    "placeholders": {
+      "available": { "type": "String", "example": "1:20" },
+      "max": { "type": "String", "example": "2:00" }
+    }
+  },
+  "savingClip": "Saving clip…",
+  "savedClips": "Saved clips",
+  "settings": "Settings",
+  "switchCamera": "Switch camera",
+  "recordingStopped": "Recording stopped",
+  "startRecording": "Start recording",
+  "cameraError": "Camera error",
+  "cameraPermissionDenied": "Camera access was refused. Allow it in the phone or browser settings, then tap Retry.",
+  "retry": "Retry",
+  "startingCamera": "Starting camera…",
+
+  "sectionTimeButtons": "Time buttons (15s, 30s, 1m, 1m50)",
+  "saveClipTitle": "Save clip (default)",
+  "saveClipSubtitle": "Keeps the last seconds as a clip. The live view continues; watch clips later from the clips screen.",
+  "openReplayTitle": "Open replay",
+  "openReplaySubtitle": "Shows the past seconds on screen right away. Recording continues in the background.",
+  "sectionRecording": "Recording",
+  "bufferLengthTitle": "Buffer length",
+  "bufferLengthSubtitle": "How far back you can go. Longer uses more storage (memory in the browser: about 20 MB per minute).",
+  "minutes": "{count} min",
+  "@minutes": {
+    "placeholders": { "count": { "type": "int", "example": "2" } }
+  },
+  "videoQualityTitle": "Video quality",
+  "videoQualitySubtitle": "1080p is sharper (licence plates) but makes bigger files and a warmer phone.",
+  "recordSoundTitle": "Record sound",
+  "recordSoundSubtitle": "Also records what is said in the car. The microphone permission is asked the first time.",
+  "sectionDisplay": "Display",
+  "alwaysLandscapeTitle": "Always landscape",
+  "alwaysLandscapeSubtitle": "For a phone mounted sideways. Phone app only.",
+  "keepScreenOnTitle": "Keep screen on",
+  "keepScreenOnSubtitle": "The screen stays on while the live view is shown.",
+  "languageTitle": "Language",
+  "languageSystem": "Phone language",
+  "@languageSystem": {
+    "description": "Language choice that follows the phone / browser language."
+  },
+  "sectionAbout": "About",
+  "taglineStart": "Can't rewind a bad haircut. Go straight to ",
+  "@taglineStart": {
+    "description": "Salon tagline, before the salon's name (a link). Keep the trailing space."
+  },
+  "version": "Version {version}",
+  "@version": {
+    "placeholders": { "version": { "type": "String", "example": "0.3.0 (3)" } }
+  },
+  "builtLocally": "Built locally",
+
+  "deleteClipQuestion": "Delete this clip?",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "browserVersionTitle": "Browser version",
+  "browserVersionSubtitle": "Clips are kept only until you close or reload this tab.",
+  "noClips": "No clips yet.\nTap a time button (15s, 30s, …) on the live screen to save the last seconds.",
+  "exportVideo": "Export video",
+  "exportFailed": "Export failed: {error}",
+  "@exportFailed": {
+    "placeholders": { "error": { "type": "String" } }
+  },
+  "preparingVideo": "Preparing the video…",
+  "savedInGallery": "Saved in the gallery:\n{where}",
+  "@savedInGallery": {
+    "placeholders": { "where": { "type": "String", "example": "Movies/Dashcam Replay/Dashcam_20261130_143205.mp4" } }
+  },
+  "videoReady": "Video ready ({size} MB).",
+  "@videoReady": {
+    "placeholders": { "size": { "type": "String", "example": "12.4" } }
+  },
+  "shareOrSaveVideo": "Share / Save video",
+  "download": "Download",
+  "ok": "OK",
+  "close": "Close",
+
+  "recContinues": "REC continues",
+  "replayAgain": "Replay",
+  "@replayAgain": {
+    "description": "Button at the end of a clip: play it again from the start."
+  },
+  "play": "Play",
+  "pause": "Pause",
+  "live": "LIVE",
+  "@live": {
+    "description": "Button that leaves replay and goes back to the live camera."
+  },
+  "cannotPlay": "Cannot play this video"
+}

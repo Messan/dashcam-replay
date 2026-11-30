@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'clips/clip_store.dart';
 import 'config.dart';
+import 'l10n/app_localizations.dart';
 import 'platform/segment_files.dart';
 import 'recording/ring_buffer.dart';
 import 'recording/segment_recorder.dart';
@@ -85,20 +86,39 @@ class _DashcamAppState extends State<DashcamApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Dashcam Replay',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF3A86FF),
-          brightness: Brightness.dark,
+    // Rebuilt when the settings change, so a new language applies at once.
+    return ListenableBuilder(
+      listenable: widget.settings,
+      builder: (context, _) => MaterialApp(
+        title: 'Dashcam Replay',
+        debugShowCheckedModeBanner: false,
+        // FLUTTER CONCEPT: localization
+        // `supportedLocales` lists the languages the app speaks. The
+        // delegates load the texts: ours (AppLocalizations, generated from
+        // lib/l10n/*.arb) and Flutter's own (buttons, date pickers…).
+        // `locale: null` means "use the phone's language" (English if it
+        // is not supported).
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        locale: switch (widget.settings.language.code) {
+          null => null,
+          final code => Locale(code),
+        },
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF3A86FF),
+            brightness: Brightness.dark,
+          ),
         ),
-      ),
-      home: LiveScreen(
-        recorder: _recorder,
-        buffer: _buffer,
-        clips: _clips,
-        settings: widget.settings,
+        home: LiveScreen(
+          recorder: _recorder,
+          buffer: _buffer,
+          clips: _clips,
+          settings: widget.settings,
+        ),
       ),
     );
   }

@@ -5,6 +5,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../clips/clip_store.dart';
 import '../config.dart';
+import '../l10n/app_localizations.dart';
 import '../recording/ring_buffer.dart';
 import '../recording/segment_recorder.dart';
 import '../settings/app_settings.dart';
@@ -110,11 +111,12 @@ class _LiveScreenState extends State<LiveScreen> {
     final clip = await widget.clips.saveLast(back);
     if (!mounted) return;
     _noticeTimer?.cancel();
+    final l = AppLocalizations.of(context);
     setState(() {
       _noticeIsError = clip == null;
       _notice = clip == null
-          ? 'Could not save the clip'
-          : '✓ Clip saved: last ${formatRewind(back)}';
+          ? l.clipSaveFailed
+          : l.clipSaved(formatRewind(back));
     });
     _noticeTimer = Timer(const Duration(seconds: 3), () {
       if (mounted) setState(() => _notice = null);
@@ -154,6 +156,7 @@ class _LiveScreenState extends State<LiveScreen> {
       listenable: Listenable.merge(
           [widget.recorder, widget.buffer, widget.clips, widget.settings]),
       builder: (context, _) {
+        final l = AppLocalizations.of(context);
         final now = DateTime.now();
         final maxBuffer = widget.buffer.maxDuration;
         var available = widget.buffer.available(now);
@@ -194,15 +197,16 @@ class _LiveScreenState extends State<LiveScreen> {
                         ),
                       HudPill(
                         child: Text(
-                          'Buffer ${formatClock(available)} / '
-                          '${formatClock(maxBuffer)}',
+                          l.bufferPill(
+                              formatClock(available), formatClock(maxBuffer)),
                         ),
                       ),
                       if (saving)
-                        const HudPill(
+                        HudPill(
                           color: AppColors.accent,
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            SizedBox(
+                            const 
+SizedBox(
                               width: 12,
                               height: 12,
                               child: CircularProgressIndicator(
@@ -210,8 +214,8 @@ class _LiveScreenState extends State<LiveScreen> {
                                 color: Colors.white,
                               ),
                             ),
-                            SizedBox(width: 8),
-                            Text('Saving clip…'),
+                            const SizedBox(width: 8),
+                            Text(l.savingClip),
                           ]),
                         ),
                       if (_notice != null && !saving)
@@ -237,14 +241,14 @@ class _LiveScreenState extends State<LiveScreen> {
                     const SizedBox(width: 8),
                     HudIconButton(
                       icon: Icons.video_library_outlined,
-                      tooltip: 'Saved clips',
+                      tooltip: l.savedClips,
                       badge: widget.clips.clips.length,
                       onPressed: _openClips,
                     ),
                     const SizedBox(width: 8),
                     HudIconButton(
                       icon: Icons.settings,
-                      tooltip: 'Settings',
+                      tooltip: l.settings,
                       onPressed: _openSettings,
                     ),
                   ]),
@@ -293,7 +297,7 @@ class _LiveScreenState extends State<LiveScreen> {
                   child: SafeArea(
                     child: HudIconButton(
                       icon: Icons.cameraswitch_outlined,
-                      tooltip: 'Switch camera',
+                      tooltip: l.switchCamera,
                       onPressed: widget.recorder.switchCamera,
                     ),
                   ),
@@ -343,6 +347,7 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Widget _buildPreview() {
+    final l = AppLocalizations.of(context);
     final recorder = widget.recorder;
     final controller = recorder.controller;
     final native = recorder.nativePreview;
@@ -367,15 +372,15 @@ class _LiveScreenState extends State<LiveScreen> {
             const Icon(Icons.stop_circle_outlined,
                 color: Colors.white54, size: 48),
             const SizedBox(height: 12),
-            const Text(
-              'Recording stopped',
-              style: TextStyle(color: Colors.white70),
+            Text(
+              l.recordingStopped,
+              style: const TextStyle(color: Colors.white70),
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed: recorder.start,
               icon: const Icon(Icons.fiber_manual_record),
-              label: const Text('Start recording'),
+              label: Text(l.startRecording),
             ),
           ],
         ),
@@ -392,14 +397,25 @@ class _LiveScreenState extends State<LiveScreen> {
               const Icon(Icons.videocam_off, color: Colors.white54, size: 48),
               const SizedBox(height: 12),
               Text(
-                recorder.error ?? 'Camera error',
+                recorder.permissionDenied
+                    ? l.cameraPermissionDenied
+                    : l.cameraError,
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white70),
               ),
+              // The technical detail, as the system gave it (English).
+              if (!recorder.permissionDenied && recorder.error != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  recorder.error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                ),
+              ],
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: recorder.start,
-                child: const Text('Retry'),
+                child: Text(l.retry),
               ),
             ],
           ),
@@ -407,13 +423,13 @@ class _LiveScreenState extends State<LiveScreen> {
       );
     }
 
-    return const Center(
+    return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          OKatanaMark(size: 120),
-          SizedBox(height: 16),
-          Text(
+          const OKatanaMark(size: 120),
+          const SizedBox(height: 16),
+          const Text(
             'DASHCAM REPLAY',
             style: TextStyle(
               color: Colors.white,
@@ -422,15 +438,16 @@ class _LiveScreenState extends State<LiveScreen> {
               letterSpacing: 3,
             ),
           ),
-          SizedBox(height: 20),
-          SizedBox(
+          const SizedBox(height: 20),
+          const SizedBox(
             width: 18,
             height: 18,
             child: CircularProgressIndicator(
                 strokeWidth: 2, color: Colors.white54),
           ),
-          SizedBox(height: 8),
-          Text('Starting camera…', style: TextStyle(color: Colors.white70)),
+          const SizedBox(height: 8),
+          Text(l.startingCamera,
+              style: const TextStyle(color: Colors.white70)),
         ],
       ),
     );
