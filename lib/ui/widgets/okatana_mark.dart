@@ -111,13 +111,20 @@ class OKatanaPainter extends CustomPainter {
       ..quadraticBezierTo(w / 2, -0.18, w / 2, 0.23) // cutting edge
       ..close();
     final guard = Path()
-      ..addOval(Rect.fromCenter(
-          center: const Offset(0, 0.262), width: 0.17, height: 0.05));
+      ..addOval(
+        Rect.fromCenter(
+          center: const Offset(0, 0.262),
+          width: 0.17,
+          height: 0.05,
+        ),
+      );
     final handle = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        const Rect.fromLTRB(-0.033, 0.29, 0.033, 0.50),
-        const Radius.circular(0.02),
-      ));
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTRB(-0.033, 0.29, 0.033, 0.50),
+          const Radius.circular(0.02),
+        ),
+      );
     return Path()
       ..addPath(blade, Offset.zero)
       ..addPath(guard, Offset.zero)

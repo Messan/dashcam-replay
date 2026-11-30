@@ -33,8 +33,10 @@ class CoverCameraPreview extends StatelessWidget {
     // On phones, CameraPreview shows the image rotated to match how the phone
     // is held: in landscape it uses the camera's aspect ratio, in portrait
     // the inverse.
-    final orientation = value.lockedCaptureOrientation ?? value.deviceOrientation;
-    final landscape = orientation == DeviceOrientation.landscapeLeft ||
+    final orientation =
+        value.lockedCaptureOrientation ?? value.deviceOrientation;
+    final landscape =
+        orientation == DeviceOrientation.landscapeLeft ||
         orientation == DeviceOrientation.landscapeRight;
     final ratio = landscape ? value.aspectRatio : 1 / value.aspectRatio;
     return _cover(ratio, CameraPreview(controller));
@@ -110,11 +112,7 @@ Widget _cover(double aspectRatio, Widget child) {
     child: SizedBox.expand(
       child: FittedBox(
         fit: BoxFit.cover,
-        child: SizedBox(
-          width: 1000 * aspectRatio,
-          height: 1000,
-          child: child,
-        ),
+        child: SizedBox(width: 1000 * aspectRatio, height: 1000, child: child),
       ),
     ),
   );

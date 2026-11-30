@@ -73,7 +73,8 @@ class _LiveScreenState extends State<LiveScreen> {
   /// (a dashcam is watched without touching the phone).
   bool _wakelockOn = false;
   void _updateWakelock() {
-    final on = widget.settings.keepScreenOn &&
+    final on =
+        widget.settings.keepScreenOn &&
         widget.recorder.status == RecorderStatus.recording;
     if (on == _wakelockOn) return;
     _wakelockOn = on;
@@ -128,24 +129,28 @@ class _LiveScreenState extends State<LiveScreen> {
     // Screens are stacked like cards. `push` puts the replay screen on top;
     // the replay screen calls `pop` to come back here. This screen (and the
     // recorder) keep running underneath, so recording never stops.
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ReplayScreen(
-        timeline: widget.buffer,
-        target: DateTime.now().subtract(back),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReplayScreen(
+          timeline: widget.buffer,
+          target: DateTime.now().subtract(back),
+        ),
       ),
-    ));
+    );
   }
 
   void _openClips() {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ClipsScreen(store: widget.clips),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => ClipsScreen(store: widget.clips)),
+    );
   }
 
   void _openSettings() {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => SettingsScreen(settings: widget.settings),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(settings: widget.settings),
+      ),
+    );
   }
 
   @override
@@ -153,8 +158,12 @@ class _LiveScreenState extends State<LiveScreen> {
     // ListenableBuilder rebuilds its `builder` whenever one of these objects
     // calls notifyListeners().
     return ListenableBuilder(
-      listenable: Listenable.merge(
-          [widget.recorder, widget.buffer, widget.clips, widget.settings]),
+      listenable: Listenable.merge([
+        widget.recorder,
+        widget.buffer,
+        widget.clips,
+        widget.settings,
+      ]),
       builder: (context, _) {
         final l = AppLocalizations.of(context);
         final now = DateTime.now();
@@ -184,46 +193,54 @@ class _LiveScreenState extends State<LiveScreen> {
                     children: [
                       if (recording)
                         HudPill(
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const RecDot(),
-                            const SizedBox(width: 6),
-                            const Text('REC'),
-                            // Microphone icon: the sound is recorded too.
-                            if (widget.recorder.soundOn) ...const [
-                              SizedBox(width: 6),
-                              Icon(Icons.mic, size: 14, color: Colors.white),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const RecDot(),
+                              const SizedBox(width: 6),
+                              const Text('REC'),
+                              // Microphone icon: the sound is recorded too.
+                              if (widget.recorder.soundOn) ...const [
+                                SizedBox(width: 6),
+                                Icon(Icons.mic, size: 14, color: Colors.white),
+                              ],
                             ],
-                          ]),
+                          ),
                         ),
                       HudPill(
                         child: Text(
                           l.bufferPill(
-                              formatClock(available), formatClock(maxBuffer)),
+                            formatClock(available),
+                            formatClock(maxBuffer),
+                          ),
                         ),
                       ),
                       if (saving)
                         HudPill(
                           color: AppColors.accent,
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const 
-SizedBox(
-                              width: 12,
-                              height: 12,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(l.savingClip),
-                          ]),
+                              const SizedBox(width: 8),
+                              Text(l.savingClip),
+                            ],
+                          ),
                         ),
                       if (_notice != null && !saving)
                         GestureDetector(
                           onTap: _noticeIsError ? null : _openClips,
                           child: HudPill(
-                            color:
-                                _noticeIsError ? AppColors.rec : AppColors.live,
+                            color: _noticeIsError
+                                ? AppColors.rec
+                                : AppColors.live,
                             child: Text(_notice!),
                           ),
                         ),
@@ -236,22 +253,24 @@ SizedBox(
                 top: 12,
                 right: 12,
                 child: SafeArea(
-                  child: Row(children: [
-                    HudPill(child: Text(formatTimeOfDay(now))),
-                    const SizedBox(width: 8),
-                    HudIconButton(
-                      icon: Icons.video_library_outlined,
-                      tooltip: l.savedClips,
-                      badge: widget.clips.clips.length,
-                      onPressed: _openClips,
-                    ),
-                    const SizedBox(width: 8),
-                    HudIconButton(
-                      icon: Icons.settings,
-                      tooltip: l.settings,
-                      onPressed: _openSettings,
-                    ),
-                  ]),
+                  child: Row(
+                    children: [
+                      HudPill(child: Text(formatTimeOfDay(now))),
+                      const SizedBox(width: 8),
+                      HudIconButton(
+                        icon: Icons.video_library_outlined,
+                        tooltip: l.savedClips,
+                        badge: widget.clips.clips.length,
+                        onPressed: _openClips,
+                      ),
+                      const SizedBox(width: 8),
+                      HudIconButton(
+                        icon: Icons.settings,
+                        tooltip: l.settings,
+                        onPressed: _openSettings,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               // Bottom-right: the O'Katana mark, like a TV channel logo.
@@ -318,10 +337,9 @@ SizedBox(
                           icon: saveMode ? Icons.save_alt : Icons.replay,
                           label: formatRewind(back),
                           // Disabled until the buffer holds that much video.
-                          onPressed:
-                              available >= back && !widget.buffer.isEmpty
-                                  ? () => _onTimeButton(back)
-                                  : null,
+                          onPressed: available >= back && !widget.buffer.isEmpty
+                              ? () => _onTimeButton(back)
+                              : null,
                         ),
                     ],
                   ),
@@ -369,8 +387,11 @@ SizedBox(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.stop_circle_outlined,
-                color: Colors.white54, size: 48),
+            const Icon(
+              Icons.stop_circle_outlined,
+              color: Colors.white54,
+              size: 48,
+            ),
             const SizedBox(height: 12),
             Text(
               l.recordingStopped,
@@ -391,33 +412,33 @@ SizedBox(
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.videocam_off, color: Colors.white54, size: 48),
-              const SizedBox(height: 12),
-              Text(
-                recorder.permissionDenied
-                    ? l.cameraPermissionDenied
-                    : l.cameraError,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70),
-              ),
-              // The technical detail, as the system gave it (English).
-              if (!recorder.permissionDenied && recorder.error != null) ...[
-                const SizedBox(height: 6),
+          // Selectable, so testers can copy the technical detail.
+          child: SelectionArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.videocam_off, color: Colors.white54, size: 48),
+                const SizedBox(height: 12),
                 Text(
-                  recorder.error!,
+                  recorder.permissionDenied
+                      ? l.cameraPermissionDenied
+                      : l.cameraError,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white38, fontSize: 12),
+                  style: const TextStyle(color: Colors.white70),
                 ),
+                // The technical detail, as the system gave it (English).
+                if (!recorder.permissionDenied && recorder.error != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    recorder.error!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white38, fontSize: 12),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(onPressed: recorder.start, child: Text(l.retry)),
               ],
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: recorder.start,
-                child: Text(l.retry),
-              ),
-            ],
+            ),
           ),
         ),
       );
@@ -443,11 +464,12 @@ SizedBox(
             width: 18,
             height: 18,
             child: CircularProgressIndicator(
-                strokeWidth: 2, color: Colors.white54),
+              strokeWidth: 2,
+              color: Colors.white54,
+            ),
           ),
           const SizedBox(height: 8),
-          Text(l.startingCamera,
-              style: const TextStyle(color: Colors.white70)),
+          Text(l.startingCamera, style: const TextStyle(color: Colors.white70)),
         ],
       ),
     );

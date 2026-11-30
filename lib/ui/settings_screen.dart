@@ -76,8 +76,7 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
             SwitchListTile(
-              secondary: Icon(
-                  settings.recordSound ? Icons.mic : Icons.mic_off),
+              secondary: Icon(settings.recordSound ? Icons.mic : Icons.mic_off),
               title: Text(l.recordSoundTitle),
               subtitle: Text(l.recordSoundSubtitle),
               value: settings.recordSound,
@@ -90,7 +89,8 @@ class SettingsScreen extends StatelessWidget {
               subtitle: Text(l.alwaysLandscapeSubtitle),
               value: settings.orientation == ScreenOrientation.landscape,
               onChanged: (on) => settings.setOrientation(
-                  on ? ScreenOrientation.landscape : ScreenOrientation.auto),
+                on ? ScreenOrientation.landscape : ScreenOrientation.auto,
+              ),
             ),
             SwitchListTile(
               secondary: const Icon(Icons.light_mode_outlined),
@@ -114,24 +114,28 @@ class SettingsScreen extends StatelessWidget {
             _Section(l.sectionAbout),
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Row(children: [
-                OKatanaMark(size: 56),
-                SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Dashcam Replay',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700),
-                      ),
-                      SizedBox(height: 4),
-                      _Tagline(),
-                    ],
+              child: Row(
+                children: [
+                  OKatanaMark(size: 56),
+                  SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Dashcam Replay',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        _Tagline(),
+                      ],
+                    ),
                   ),
-                ),
-              ]),
+                ],
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt_outlined),
@@ -143,24 +147,34 @@ class SettingsScreen extends StatelessWidget {
               // installed, otherwise the browser (a new tab on the web).
               onTap: _openInstagram,
             ),
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: Text(l.version(BuildInfo.versionLabel)),
-              subtitle: Text(
-                BuildInfo.isDevBuild
-                    ? l.builtLocally
-                    : 'Commit ${BuildInfo.shortCommit}'
-                        '${BuildInfo.date.isEmpty ? '' : ' · ${BuildInfo.date}'}',
+            // FLUTTER CONCEPT: SelectionArea
+            // Flutter paints text itself (on the web: on a canvas), so the
+            // browser cannot select it like HTML. Texts inside a
+            // SelectionArea can be selected and copied (mouse drag + Ctrl+C,
+            // right-click, long-press on phones). Testers copy the version
+            // and commit into their bug reports.
+            SelectionArea(
+              child: ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: Text(l.version(BuildInfo.versionLabel)),
+                subtitle: Text(
+                  BuildInfo.isDevBuild
+                      ? l.builtLocally
+                      : 'Commit ${BuildInfo.shortCommit}'
+                            '${BuildInfo.date.isEmpty ? '' : ' · ${BuildInfo.date}'}',
+                ),
+                trailing: BuildInfo.isDevBuild
+                    ? null
+                    : const Icon(Icons.open_in_new, size: 18),
+                // Opens the commit on GitHub, to see exactly what this
+                // build contains.
+                onTap: BuildInfo.isDevBuild
+                    ? null
+                    : () => launchUrl(
+                        BuildInfo.commitUrl,
+                        mode: LaunchMode.externalApplication,
+                      ),
               ),
-              trailing: BuildInfo.isDevBuild
-                  ? null
-                  : const Icon(Icons.open_in_new, size: 18),
-              // Opens the commit on GitHub, to see exactly what this
-              // build contains.
-              onTap: BuildInfo.isDevBuild
-                  ? null
-                  : () => launchUrl(BuildInfo.commitUrl,
-                      mode: LaunchMode.externalApplication),
             ),
             const SizedBox(height: 24),
           ],
@@ -177,23 +191,23 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-        child: Text(
-          title.toUpperCase(),
-          style: TextStyle(
-            fontSize: 12,
-            letterSpacing: 1,
-            fontWeight: FontWeight.w700,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+    child: Text(
+      title.toUpperCase(),
+      style: TextStyle(
+        fontSize: 12,
+        letterSpacing: 1,
+        fontWeight: FontWeight.w700,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
+  );
 }
 
 Future<void> _openInstagram() => launchUrl(
-      Uri.parse('https://www.instagram.com/contours_o_katana/'),
-      mode: LaunchMode.externalApplication,
-    );
+  Uri.parse('https://www.instagram.com/contours_o_katana/'),
+  mode: LaunchMode.externalApplication,
+);
 
 /// The salon's tagline; the salon's name is a link to its Instagram.
 /// The sentence before the name is translated (`taglineStart`); the name

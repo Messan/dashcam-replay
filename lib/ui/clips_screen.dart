@@ -16,13 +16,15 @@ class ClipsScreen extends StatelessWidget {
   final ClipStore store;
 
   void _play(BuildContext context, Clip clip) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ReplayScreen(
-        timeline: ClipTimeline(clip),
-        target: clip.from,
-        clip: clip,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReplayScreen(
+          timeline: ClipTimeline(clip),
+          target: clip.from,
+          clip: clip,
+        ),
       ),
-    ));
+    );
   }
 
   Future<void> _confirmDelete(BuildContext context, Clip clip) async {
@@ -146,21 +148,24 @@ class _ExportDialogState extends State<_ExportDialog> {
         if (snap.hasError) {
           content = Text(l.exportFailed(_errorText(snap.error)));
         } else if (ready == null) {
-          content = Row(children: [
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 16),
-            Flexible(child: Text(l.preparingVideo)),
-          ]);
+          content = Row(
+            children: [
+              const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 16),
+              Flexible(child: Text(l.preparingVideo)),
+            ],
+          );
         } else {
           content = Text(_message(context, ready));
         }
         return AlertDialog(
           title: Text(l.exportVideo),
-          content: content,
+          // Selectable: the gallery path or the error can be copied.
+          content: SelectionArea(child: content),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),

@@ -108,11 +108,14 @@ class _ReplayScreenState extends State<ReplayScreen> {
                     ? CoverVideo(controller: video)
                     : Center(
                         child: _replay.error != null
-                            ? Text(
-                                // Translated title + technical detail.
-                                '${l.cannotPlay}\n${_replay.error!}',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.white70),
+                            // Selectable, so testers can copy the detail.
+                            ? SelectionArea(
+                                child: Text(
+                                  // Translated title + technical detail.
+                                  '${l.cannotPlay}\n${_replay.error!}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: Colors.white70),
+                                ),
                               )
                             : CircularProgressIndicator(color: frameColor),
                       ),
@@ -137,11 +140,14 @@ class _ReplayScreenState extends State<ReplayScreen> {
                     children: [
                       if (!widget.isClip)
                         HudPill(
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const RecDot(size: 7),
-                            const SizedBox(width: 6),
-                            Text(l.recContinues),
-                          ]),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const RecDot(size: 7),
+                              const SizedBox(width: 6),
+                              Text(l.recContinues),
+                            ],
+                          ),
                         ),
                       const Spacer(),
                       HudPill(
@@ -189,38 +195,42 @@ class _ReplayScreenState extends State<ReplayScreen> {
                         runSpacing: 8,
                         alignment: WrapAlignment.spaceBetween,
                         children: [
-                          Wrap(spacing: 8, runSpacing: 8, children: [
-                            HudButton(
-                              icon: Icons.replay_5,
-                              label: '5s',
-                              onPressed: () =>
-                                  _replay.skip(const Duration(seconds: -5)),
-                            ),
-                            HudButton(
-                              icon: _replay.reachedEnd
-                                  ? Icons.replay
-                                  : _replay.paused
-                                      ? Icons.play_arrow
-                                      : Icons.pause,
-                              label: _replay.reachedEnd
-                                  ? l.replayAgain
-                                  : _replay.paused
-                                      ? l.play
-                                      : l.pause,
-                              onPressed: _replay.togglePause,
-                            ),
-                            HudButton(
-                              icon: Icons.forward_5,
-                              label: '5s',
-                              onPressed: () =>
-                                  _replay.skip(const Duration(seconds: 5)),
-                            ),
-                            HudButton(
-                              icon: Icons.speed,
-                              label: '${_formatSpeed(_replay.speed)}×',
-                              onPressed: _replay.cycleSpeed,
-                            ),
-                          ]),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              HudButton(
+                                icon: Icons.replay_5,
+                                label: '5s',
+                                onPressed: () =>
+                                    _replay.skip(const Duration(seconds: -5)),
+                              ),
+                              HudButton(
+                                icon: _replay.reachedEnd
+                                    ? Icons.replay
+                                    : _replay.paused
+                                    ? Icons.play_arrow
+                                    : Icons.pause,
+                                label: _replay.reachedEnd
+                                    ? l.replayAgain
+                                    : _replay.paused
+                                    ? l.play
+                                    : l.pause,
+                                onPressed: _replay.togglePause,
+                              ),
+                              HudButton(
+                                icon: Icons.forward_5,
+                                label: '5s',
+                                onPressed: () =>
+                                    _replay.skip(const Duration(seconds: 5)),
+                              ),
+                              HudButton(
+                                icon: Icons.speed,
+                                label: '${_formatSpeed(_replay.speed)}×',
+                                onPressed: _replay.cycleSpeed,
+                              ),
+                            ],
+                          ),
                           widget.isClip
                               ? HudButton(
                                   icon: Icons.close,
