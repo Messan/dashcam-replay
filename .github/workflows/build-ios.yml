@@ -1,0 +1,44 @@
+# Builds an UNSIGNED iPhone app (.ipa) on a GitHub macOS machine, so it can
+# be tested without owning a Mac. Run it by hand from the Actions tab.
+# The .ipa is then signed and installed from Windows with Sideloadly and a
+# free Apple Account (the app expires after 7 days; just reinstall it).
+name: Build iOS (unsigned IPA)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1 # same version as on the dev PC
+
+      - run: flutter pub get
+
+      # --no-codesign: no Apple certificate needed here; Sideloadly signs
+      # the app later with the tester's Apple Account.
+      - run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=APP_VERSION=$(grep '^version:' pubspec.yaml | cut -d' ' -f2) \
+            --dart-define=GIT_COMMIT=${{ github.sha }} \
+            --dart-define=BUILD_DATE=$(date -u +%Y-%m-%d)
+
+      # An .ipa is just a zip with the app inside a "Payload" folder.
+      - run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr dashcam-replay-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashcam-replay-ios
+          path: dashcam-replay-unsigned.ipa
+          retention-days: 14
