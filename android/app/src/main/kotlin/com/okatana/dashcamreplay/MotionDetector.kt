@@ -23,8 +23,9 @@ import kotlin.math.abs
  *
  * The reference follows slow changes of the scene (the sun moving, wind):
  * unchanged cells blend into it quickly, changed cells very slowly. So a
- * slow tortoise stays visible against it, and one that stops for a long
- * time (about a minute) ends up part of the scene. When most of the image
+ * slow tortoise stays visible against it, even when it stops to eat; one
+ * that stays perfectly still for about 5 minutes ends up part of the
+ * scene. When most of the image
  * changes at once (a cloud, a light turned on), it is a lighting change,
  * not a visitor: the reference is reset.
  */
@@ -170,7 +171,8 @@ class MotionDetector {
         private const val LIGHTING_CHANGE = 0.5f
 
         private const val FAST_BLEND = 0.1f
-        private const val SLOW_BLEND = 0.01f
+        /** 0.2 % per analysis (2/s): a still visitor fades in ~5 minutes. */
+        private const val SLOW_BLEND = 0.002f
 
         /**
          * A small JPEG of [image] (YUV), turned upright: the thumbnail of a

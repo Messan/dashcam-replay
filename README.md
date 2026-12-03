@@ -42,6 +42,10 @@ Phase 3: everyday use.
 - Longer buffer on phones: 30 minutes and 1 hour
 - Only the newest 50 automatic clips are kept; no new automatic clip below 500 MB free
 
+0.5.1: Watch mode, easier to set up.
+- A **Start watching** button (with a 10 s countdown) so the phone can be positioned without false visits; **Stop watching** to move it again
+- Watch mode has its own settings, suited to slow animals: buffer 5 min, 30 s kept before, 2 min after the last motion, clips up to 10 min; a still visitor takes ~5 min to blend into the scene
+
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md): how the app works, for maintainers (diagrams, recipes for new features)

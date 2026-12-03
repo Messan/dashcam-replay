@@ -273,7 +273,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get detectionSubtitleMotion =>
-      'Mode Surveillance : pour des animaux, un jardin… Le téléphone surveille et enregistre chaque visite. Posez-le sur un support, branché.';
+      'Mode Surveillance : pour des animaux, un jardin… Posez le téléphone sur un support, branché, puis touchez Lancer la surveillance sur l\'écran en direct : chaque visite est enregistrée.';
 
   @override
   String get detectionSubtitleShock =>
@@ -368,4 +368,22 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get bufferLongHint => '1 h en 720p occupe environ 1,8 Go.';
+
+  @override
+  String get notWatching => 'Surveillance en attente';
+
+  @override
+  String get startWatching => 'Lancer la surveillance';
+
+  @override
+  String get stopWatching => 'Arrêter la surveillance';
+
+  @override
+  String startingIn(int seconds) {
+    return 'Départ dans $seconds s · reculez';
+  }
+
+  @override
+  String get notificationNotWatching =>
+      'Prête · touchez Lancer la surveillance dans l\'appli';
 }

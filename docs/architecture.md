@@ -5,7 +5,7 @@ It explains **what each part does, why it was built that way, and how the
 parts talk to each other**. Flutter concepts are explained the first time
 they appear, so a developer new to Flutter can follow.
 
-Version described: 0.5.0.
+Version described: 0.5.1.
 
 ---
 
@@ -584,14 +584,14 @@ browser).
 | Time buttons | `TimeButtonAction` | save clip | `LiveScreen` |
 | Record sound | bool | off | `SegmentRecorder` (restart) |
 | Camera | String? | back | `SegmentRecorder` (restart) |
-| Buffer length | 2/5/10/30/60 min (browser: up to 10) | 2 | `RingBuffer.maxDuration` (via `main.dart`) |
+| Buffer length | 2/5/10/30/60 min (browser: up to 10), one value per profile | 2 (car), 5 (Watch mode) | `RingBuffer.maxDuration` (via `main.dart`) |
 | Video quality | `VideoQuality` | 720p | `SegmentRecorder` (restart) |
 | Orientation | `ScreenOrientation` | auto | `SystemChrome` (via `main.dart`) |
 | Keep screen on | bool | on | `LiveScreen` (`wakelock_plus`) |
 | Language | `AppLanguage` | phone language | `MaterialApp.locale` (via `main.dart`) |
 | Detection | `DetectionMode` | off | `SegmentRecorder` (restart for motion), `DetectionController` |
 | Sensitivity | `Sensitivity` | medium | native `motionConfig` (live), shock threshold |
-| Before / after / max clip | 5-10-30 s / 10-30-60 s / 2-5-10 min | 10 s / 30 s / 5 min | `EventTiming` |
+| Before / after / max clip (Watch mode) | 10-30-60 s / 30 s-1-2-5 min / 5-10-20 min | 30 s / 2 min / 10 min | `EventTiming` |
 | Detection zone | 4 doubles or null | whole image | native `motionConfig` (live) |
 
 **Adding a setting** is described in [recipe 18.1](#181-add-a-setting).
@@ -914,8 +914,9 @@ encoder. No AI, just arithmetic:
 3. **Level** = share of the watched cells that changed. Motion when the level
    is ≥ 2 % / 1 % / 0.4 % on **two analyses in a row**.
 4. The reference follows the scene: unchanged cells blend in fast (10 % per
-   analysis), changed cells very slowly (1 %). A slow tortoise stays
-   visible; one that stays still ~1 minute becomes part of the scene.
+   analysis), changed cells very slowly (0.2 %). A slow tortoise stays
+   visible, even when it stops to eat; one that stays still ~5 minutes
+   becomes part of the scene.
 5. Above **50 %** changed at once it's a lighting change (cloud, lamp): the
    reference is reset, no detection.
 6. **Zone:** cells outside the zone are ignored. The zone is stored in the
@@ -930,11 +931,25 @@ reopened **without** the analysis stream and Dart gets
 `motionUnavailable` (shown on the live screen). Recording never fails
 because of detection.
 
-### 21.3 What the user sees
+### 21.3 Start watching, and the Watch profile
+
+Watch mode doesn't detect right away: `DetectionController` starts
+**disarmed** (never saved, so every app start begins this way). The image is
+analysed and the meter shown, so the user can position the phone; "Start
+watching" runs a 10 s countdown (`startDelay`), then `watching` is true and
+only then `mode` returns `DetectionMode.motion`. "Stop watching" disarms
+(and closes a visit in progress). Leaving Watch mode disarms too.
+
+Watch mode has its own **buffer length** (`watchBufferMinutes`, default 5
+min; the car keeps `bufferMinutes`, default 2): `AppSettings.bufferLength`
+returns the one of the current mode, `setBufferMinutes` writes it. The
+timings (before 30 s, after 2 min, max 10 min) are only used by Watch mode.
+
+### 21.3b What the user sees
 
 | Where | What |
 |---|---|
-| Live screen | "Watching" pill with a **motion meter** (tick = threshold); "Visit in progress" (red) during an event; long press on the pill simulates a detection |
+| Live screen | "Not watching yet" + meter and a big **Start watching** button; countdown + Cancel; then "Watching" + meter and **Stop watching**; "Visit in progress" (red) during an event; long press on the Watching pill simulates a detection |
 | Notification (Android) | "Watching · 3 visits" / "Shock detection on · 1 incident", set from Dart in the app's language (`notificationStatus`), even with the screen off |
 | Clip list | thumbnail (motion) or icon, "· Motion detected" / "· Shock detected"; only the newest **50** automatic clips are kept (`ClipStore.maxAutoClips`), manual clips never deleted |
 | Settings | mode, sensitivity, before / after / max length, zone (`ZoneScreen`: the whole camera image, drag a rectangle) |

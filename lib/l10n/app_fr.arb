@@ -77,7 +77,7 @@
   "detectionMotion": "Quand quelque chose bouge",
   "detectionShock": "Lors d'un choc (voiture)",
   "detectionSubtitleOff": "Seuls les boutons de temps enregistrent des clips.",
-  "detectionSubtitleMotion": "Mode Surveillance : pour des animaux, un jardin… Le téléphone surveille et enregistre chaque visite. Posez-le sur un support, branché.",
+  "detectionSubtitleMotion": "Mode Surveillance : pour des animaux, un jardin… Posez le téléphone sur un support, branché, puis touchez Lancer la surveillance sur l'écran en direct : chaque visite est enregistrée.",
   "detectionSubtitleShock": "En voiture : un choc ou un freinage brusque enregistre 30 s avant et 30 s après.",
   "detectionMotionAndroidOnly": "La détection de mouvement nécessite l'appli Android pour l'instant.",
   "sensitivityTitle": "Sensibilité",
@@ -104,5 +104,11 @@
   "clipMotion": "Mouvement détecté",
   "clipShock": "Choc détecté",
   "autoClipsKept": "Clips automatiques : seuls les 50 plus récents sont gardés. Les clips enregistrés avec les boutons de temps ne sont jamais effacés.",
-  "bufferLongHint": "1 h en 720p occupe environ 1,8 Go."
+  "bufferLongHint": "1 h en 720p occupe environ 1,8 Go.",
+
+  "notWatching": "Surveillance en attente",
+  "startWatching": "Lancer la surveillance",
+  "stopWatching": "Arrêter la surveillance",
+  "startingIn": "Départ dans {seconds} s · reculez",
+  "notificationNotWatching": "Prête · touchez Lancer la surveillance dans l'appli"
 }

@@ -533,7 +533,7 @@ abstract class AppLocalizations {
   /// No description provided for @detectionSubtitleMotion.
   ///
   /// In en, this message translates to:
-  /// **'Watch mode: for animals, a garden… The phone watches and saves each visit. Put it on a stand, plugged in.'**
+  /// **'Watch mode: for animals, a garden… Put the phone on a stand, plugged in, then tap Start watching on the live screen: each visit is saved.'**
   String get detectionSubtitleMotion;
 
   /// No description provided for @detectionSubtitleShock.
@@ -697,6 +697,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'1 h at 720p uses about 1.8 GB.'**
   String get bufferLongHint;
+
+  /// Live screen, Watch mode selected but not started: the user positions the phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not watching yet'**
+  String get notWatching;
+
+  /// No description provided for @startWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Start watching'**
+  String get startWatching;
+
+  /// No description provided for @stopWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop watching'**
+  String get stopWatching;
+
+  /// Countdown after Start watching, so the user's hand is not detected.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting in {seconds} s · step back'**
+  String startingIn(int seconds);
+
+  /// No description provided for @notificationNotWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready · tap Start watching in the app'**
+  String get notificationNotWatching;
 }
 
 class _AppLocalizationsDelegate

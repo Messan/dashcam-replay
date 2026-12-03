@@ -4,7 +4,7 @@ How to use the app, and how to run it in each environment: on an Android
 phone, in a browser, on an iPhone, in the Android emulator, and from the
 source code.
 
-Version described: 0.5.0.
+Version described: 0.5.1.
 
 ---
 
@@ -111,15 +111,22 @@ garden, birds at a feeder, a pet, a door.
 3. Optional: **Detection zone** → drag a rectangle over the area to watch
    (e.g. the ground in front of a shelter); motion elsewhere (trees, sky,
    a road) is ignored.
-4. Back on the live screen, the **Watching** pill shows a small meter: how
-   much of the image changes right now. The white tick is the threshold.
-   Wave a hand in front of the camera: the bar passes the tick and
-   **Visit in progress** appears.
+4. Back on the live screen, the app records but **doesn't detect yet**
+   ("Not watching yet"): take your time to position the phone. The small
+   meter shows how much of the image changes right now (the white tick is
+   the threshold): when the phone is still and the scene is calm, it should
+   stay well below the tick.
+5. Tap **Start watching**. A 10-second countdown lets you step back (so
+   your hand isn't the first "visit"), then the pill shows **Watching**.
+   When something moves past the threshold, **Visit in progress** appears.
+6. To move the phone again, tap **Stop watching** (no false visits), then
+   **Start watching** again. When the app is reopened, it always starts in
+   "Not watching yet".
 
 Each visit becomes a clip by itself:
 
 ```text
-  10 s before     the visitor moves        30 s after the last motion
+  30 s before     the visitor moves        2 min after the last motion
  |<---------->|------------------------|<-------------------------->|
  [============================ one clip ============================]
 ```
@@ -127,15 +134,19 @@ Each visit becomes a clip by itself:
 | Setting | Default | Meaning |
 |---|---|---|
 | Sensitivity | Medium | Higher catches smaller or slower visitors, but also wind and shadows |
-| Kept before the detection | 10 s | Taken from the buffer: the clip shows the visitor arriving |
-| Kept after the last motion | 30 s | Recording goes on while it moves; a short pause stays in the same clip |
-| Maximum clip length | 5 min | A longer visit is split into several clips |
+| Kept before the detection | 30 s (10 s, 1 min) | Taken from the buffer: the clip shows the visitor arriving |
+| Kept after the last motion | 2 min (30 s, 1 min, 5 min) | Recording goes on while it moves; a pause stays in the same clip |
+| Maximum clip length | 10 min (5, 20 min) | A longer visit is split into several clips |
+| Buffer length | 5 min | Watch mode has its own buffer length, separate from the car one: each mode remembers its own |
+
+The defaults suit slow animals like tortoises: they arrive slowly and stop
+often without leaving.
 | Detection zone | Whole image | Only motion inside the rectangle counts |
 
 Good to know:
-- A visitor that stays perfectly still for about a minute becomes "part of
-  the scene"; the visit then ends 30 s later. When it moves again, a new
-  visit starts.
+- A visitor that stays perfectly still for about **5 minutes** becomes
+  "part of the scene"; the visit then ends 2 minutes later. When it moves
+  again, a new visit starts.
 - When the whole image changes at once (a cloud, a light turned on), it is
   not counted as a visit.
 - Automatic clips show a thumbnail of the moment of detection in the clip

@@ -271,7 +271,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detectionSubtitleMotion =>
-      'Watch mode: for animals, a garden… The phone watches and saves each visit. Put it on a stand, plugged in.';
+      'Watch mode: for animals, a garden… Put the phone on a stand, plugged in, then tap Start watching on the live screen: each visit is saved.';
 
   @override
   String get detectionSubtitleShock =>
@@ -365,4 +365,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get bufferLongHint => '1 h at 720p uses about 1.8 GB.';
+
+  @override
+  String get notWatching => 'Not watching yet';
+
+  @override
+  String get startWatching => 'Start watching';
+
+  @override
+  String get stopWatching => 'Stop watching';
+
+  @override
+  String startingIn(int seconds) {
+    return 'Starting in $seconds s · step back';
+  }
+
+  @override
+  String get notificationNotWatching => 'Ready · tap Start watching in the app';
 }

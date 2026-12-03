@@ -21,6 +21,10 @@ import 'event_recorder.dart';
 ///  accelerometer (sensors_plus, shocks) ──┘        ↑ tick() every second
 /// ```
 ///
+/// Watch mode doesn't start detecting by itself: the user first positions
+/// the phone, then taps "Start watching" ([startWatching]); a short
+/// countdown lets them step away so their own hand isn't a "visit".
+///
 /// It also keeps what the live screen shows (motion meter, "visit in
 /// progress") and the text of the Android recording notification
 /// ("Watching · 3 visits").
@@ -54,6 +58,9 @@ class DetectionController extends ChangeNotifier {
     Sensitivity.high: 1.5,
   };
 
+  /// Countdown between "Start watching" and the first detection.
+  static const startDelay = 10;
+
   /// Shocks: fixed window around the shock (a crash needs the run-up).
   static const shockBefore = Duration(seconds: 30);
   static const shockAfter = Duration(seconds: 30);
@@ -67,6 +74,55 @@ class DetectionController extends ChangeNotifier {
 
   MotionSample? _lastMotion;
 
+  bool _armed = false;
+  int? _countdown;
+  Timer? _countdownTimer;
+
+  /// Watch mode is selected and the image is analysed, whether watching
+  /// has been started or not (the meter helps to position the phone).
+  bool get watchSelected =>
+      settings.detection == DetectionMode.motion &&
+      recorder.status == RecorderStatus.recording &&
+      recorder.motionOn;
+
+  /// True once "Start watching" was tapped and the countdown is over.
+  bool get watching => _armed;
+
+  /// Seconds left before watching starts, or null.
+  int? get countdown => _countdown;
+
+  /// "Start watching": detection begins after [startDelay] seconds.
+  void startWatching() {
+    if (_armed || _countdown != null) return;
+    _countdown = startDelay;
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      final left = (_countdown ?? 1) - 1;
+      if (left > 0) {
+        _countdown = left;
+      } else {
+        t.cancel();
+        _countdown = null;
+        _armed = true;
+        _updateStatus();
+      }
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  /// "Stop watching" (or cancel the countdown): back to positioning.
+  void stopWatching() {
+    _disarm();
+    _apply();
+  }
+
+  void _disarm() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _countdown = null;
+    _armed = false;
+  }
+
   /// The latest motion analysis (for the motion meter), null when off.
   MotionSample? get lastMotion => _lastMotion;
 
@@ -79,7 +135,8 @@ class DetectionController extends ChangeNotifier {
   DetectionMode get mode {
     if (recorder.status != RecorderStatus.recording) return DetectionMode.off;
     return switch (settings.detection) {
-      DetectionMode.motion when recorder.motionOn => DetectionMode.motion,
+      DetectionMode.motion when recorder.motionOn && _armed =>
+        DetectionMode.motion,
       DetectionMode.shock => DetectionMode.shock,
       _ => DetectionMode.off,
     };
@@ -101,8 +158,13 @@ class DetectionController extends ChangeNotifier {
       );
 
   void _apply() {
+    // Watch mode turned off: next time, positioning first again.
+    if (settings.detection != DetectionMode.motion &&
+        (_armed || _countdown != null)) {
+      _disarm();
+    }
     final current = mode;
-    if (current != DetectionMode.motion) _lastMotion = null;
+    if (!watchSelected) _lastMotion = null;
     final wantsShock = current == DetectionMode.shock;
     if (wantsShock && _shockSub == null) {
       _shockSub = userAccelerometerEventStream(
@@ -156,6 +218,7 @@ class DetectionController extends ChangeNotifier {
 
   /// Pretends something was detected now (tests, debug builds).
   void simulate() {
+    if (mode == DetectionMode.off) return;
     final shock = settings.detection == DetectionMode.shock;
     events.activity(
       DateTime.now(),
@@ -195,6 +258,7 @@ class DetectionController extends ChangeNotifier {
     if (!SegmentRecorder.useNative) return;
     final l = lookupAppLocalizations(_locale());
     final status = switch (mode) {
+      DetectionMode.off when watchSelected => l.notificationNotWatching,
       DetectionMode.motion =>
         l.watchingStatus(events.countOf(ClipTrigger.motion)),
       DetectionMode.shock => l.shockStatus(events.countOf(ClipTrigger.shock)),
@@ -222,6 +286,7 @@ class DetectionController extends ChangeNotifier {
     _motionSub?.cancel();
     _shockSub?.cancel();
     _ticker?.cancel();
+    _countdownTimer?.cancel();
     super.dispose();
   }
 }

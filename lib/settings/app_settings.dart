@@ -79,6 +79,7 @@ class AppSettings extends ChangeNotifier {
   static const _kRecordSound = 'recordSound';
   static const _kCamera = 'camera';
   static const _kBufferMinutes = 'bufferMinutes';
+  static const _kWatchBufferMinutes = 'watchBufferMinutes';
   static const _kQuality = 'quality';
   static const _kOrientation = 'orientation';
   static const _kKeepScreenOn = 'keepScreenOn';
@@ -95,29 +96,37 @@ class AppSettings extends ChangeNotifier {
   static const bufferChoices =
       kIsWeb ? [2, 5, 10] : [2, 5, 10, 30, 60];
 
-  /// Detection: time kept before the detection (seconds).
-  static const beforeChoices = [5, 10, 30];
+  // Watch mode timings. The defaults suit slow animals (tortoises): they
+  // arrive slowly, and stop often without leaving.
 
-  /// Detection: time kept after the last motion (seconds).
-  static const afterChoices = [10, 30, 60];
+  /// Watch mode: time kept before the detection (seconds).
+  static const beforeChoices = [10, 30, 60];
 
-  /// Detection: maximum length of one automatic clip (minutes).
-  static const maxClipChoices = [2, 5, 10];
+  /// Watch mode: time kept after the last motion (seconds).
+  static const afterChoices = [30, 60, 120, 300];
+
+  /// Watch mode: maximum length of one automatic clip (minutes).
+  static const maxClipChoices = [5, 10, 20];
+
+  /// Buffer length by default: car / Watch mode (minutes).
+  static const defaultBufferMinutes = 2;
+  static const defaultWatchBufferMinutes = 5;
 
   final SharedPreferences? _prefs;
   TimeButtonAction _timeButtonAction = TimeButtonAction.saveClip;
   bool _recordSound = false;
   String? _camera;
-  int _bufferMinutes = 2;
+  int _bufferMinutes = defaultBufferMinutes;
+  int _watchBufferMinutes = defaultWatchBufferMinutes;
   VideoQuality _quality = VideoQuality.hd720;
   ScreenOrientation _orientation = ScreenOrientation.auto;
   bool _keepScreenOn = true;
   AppLanguage _language = AppLanguage.system;
   DetectionMode _detection = DetectionMode.off;
   Sensitivity _sensitivity = Sensitivity.medium;
-  int _beforeSeconds = 10;
-  int _afterSeconds = 30;
-  int _maxClipMinutes = 5;
+  int _beforeSeconds = 30;
+  int _afterSeconds = 120;
+  int _maxClipMinutes = 10;
   List<double>? _zone;
 
   TimeButtonAction get timeButtonAction => _timeButtonAction;
@@ -131,7 +140,13 @@ class AppSettings extends ChangeNotifier {
   String? get camera => _camera;
 
   /// How much history the ring buffer keeps.
-  Duration get bufferLength => Duration(minutes: _bufferMinutes);
+  /// Watch mode has its own buffer length (two profiles): switching modes
+  /// switches the value, and each mode remembers its own.
+  Duration get bufferLength => Duration(
+    minutes: _detection == DetectionMode.motion
+        ? _watchBufferMinutes
+        : _bufferMinutes,
+  );
 
   VideoQuality get quality => _quality;
 
@@ -179,7 +194,10 @@ class AppSettings extends ChangeNotifier {
             _kTimeButtonAction, TimeButtonAction.saveClip)
         .._recordSound = prefs.getBool(_kRecordSound) ?? false
         .._camera = prefs.getString(_kCamera)
-        .._bufferMinutes = bufferChoices.contains(minutes) ? minutes! : 2
+        .._bufferMinutes =
+            bufferChoices.contains(minutes) ? minutes! : defaultBufferMinutes
+        .._watchBufferMinutes = choice(
+            _kWatchBufferMinutes, bufferChoices, defaultWatchBufferMinutes)
         .._quality =
             byName(VideoQuality.values, _kQuality, VideoQuality.hd720)
         .._orientation = byName(
@@ -191,9 +209,9 @@ class AppSettings extends ChangeNotifier {
             byName(DetectionMode.values, _kDetection, DetectionMode.off)
         .._sensitivity =
             byName(Sensitivity.values, _kSensitivity, Sensitivity.medium)
-        .._beforeSeconds = choice(_kBeforeSeconds, beforeChoices, 10)
-        .._afterSeconds = choice(_kAfterSeconds, afterChoices, 30)
-        .._maxClipMinutes = choice(_kMaxClipMinutes, maxClipChoices, 5)
+        .._beforeSeconds = choice(_kBeforeSeconds, beforeChoices, 30)
+        .._afterSeconds = choice(_kAfterSeconds, afterChoices, 120)
+        .._maxClipMinutes = choice(_kMaxClipMinutes, maxClipChoices, 10)
         .._zone = _parseZone(prefs.getString(_kZone));
     } catch (_) {
       // Storage unavailable (e.g. private browsing): use defaults.
@@ -219,10 +237,16 @@ class AppSettings extends ChangeNotifier {
     await _prefs?.setString(_kCamera, value);
   }
 
+  /// Sets the buffer length of the current mode (car or Watch mode).
   Future<void> setBufferMinutes(int value) async {
-    _bufferMinutes = value;
+    final watch = _detection == DetectionMode.motion;
+    if (watch) {
+      _watchBufferMinutes = value;
+    } else {
+      _bufferMinutes = value;
+    }
     notifyListeners();
-    await _prefs?.setInt(_kBufferMinutes, value);
+    await _prefs?.setInt(watch ? _kWatchBufferMinutes : _kBufferMinutes, value);
   }
 
   Future<void> setQuality(VideoQuality value) async {

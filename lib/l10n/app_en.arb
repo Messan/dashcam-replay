@@ -119,7 +119,7 @@
   "detectionMotion": "When something moves",
   "detectionShock": "On a shock (car)",
   "detectionSubtitleOff": "Only the time buttons save clips.",
-  "detectionSubtitleMotion": "Watch mode: for animals, a garden… The phone watches and saves each visit. Put it on a stand, plugged in.",
+  "detectionSubtitleMotion": "Watch mode: for animals, a garden… Put the phone on a stand, plugged in, then tap Start watching on the live screen: each visit is saved.",
   "detectionSubtitleShock": "In the car: a shock or a hard brake saves 30 s before and 30 s after.",
   "detectionMotionAndroidOnly": "Motion detection needs the Android app for now.",
   "sensitivityTitle": "Sensitivity",
@@ -148,5 +148,13 @@
   "clipMotion": "Motion detected",
   "clipShock": "Shock detected",
   "autoClipsKept": "Automatic clips: only the latest 50 are kept. Clips saved with the time buttons are never deleted.",
-  "bufferLongHint": "1 h at 720p uses about 1.8 GB."
+  "bufferLongHint": "1 h at 720p uses about 1.8 GB.",
+
+  "notWatching": "Not watching yet",
+  "@notWatching": {"description": "Live screen, Watch mode selected but not started: the user positions the phone."},
+  "startWatching": "Start watching",
+  "stopWatching": "Stop watching",
+  "startingIn": "Starting in {seconds} s · step back",
+  "@startingIn": {"description": "Countdown after Start watching, so the user's hand is not detected.", "placeholders": {"seconds": {"type": "int", "example": "7"}}},
+  "notificationNotWatching": "Ready · tap Start watching in the app"
 }

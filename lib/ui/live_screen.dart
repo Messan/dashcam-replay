@@ -166,58 +166,92 @@ class _LiveScreenState extends State<LiveScreen> {
     final pills = <Widget>[];
     if (widget.settings.detection == DetectionMode.motion &&
         widget.recorder.motionUnavailable) {
-      pills.add(HudPill(color: AppColors.replay, child: Text(l.motionUnavailable)));
+      pills.add(
+        HudPill(color: AppColors.replay, child: Text(l.motionUnavailable)),
+      );
     }
     final mode = detection.mode;
-    if (mode != DetectionMode.off) {
-      final motion = detection.lastMotion;
-      final Widget pill = events.active
-          ? HudPill(
+    final motion = detection.lastMotion;
+    Widget pill(IconData icon, String text, {Color? color, bool meter = false}) =>
+        HudPill(
+          color: color ?? AppColors.hudBackground,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: Colors.white),
+              const SizedBox(width: 6),
+              // Flexible: a long text wraps instead of overflowing.
+              Flexible(child: Text(text)),
+              if (meter && motion != null) ...[
+                const SizedBox(width: 8),
+                MotionMeter(level: motion.level, threshold: motion.threshold),
+              ],
+            ],
+          ),
+        );
+
+    if (mode == DetectionMode.off && detection.watchSelected) {
+      // Watch mode chosen, not started: the user positions the phone. The
+      // meter already shows what would count as motion.
+      final countdown = detection.countdown;
+      pills.add(countdown == null
+          ? pill(Icons.visibility_off_outlined, l.notWatching, meter: true)
+          : pill(Icons.timer_outlined, l.startingIn(countdown),
+              color: AppColors.accent, meter: true));
+    } else if (mode != DetectionMode.off) {
+      final watch = mode == DetectionMode.motion;
+      final Widget current = events.active
+          ? pill(
+              watch ? Icons.pets : Icons.warning_amber_rounded,
+              watch ? l.visitInProgress : l.shockInProgress,
               color: AppColors.rec,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    mode == DetectionMode.motion
-                        ? Icons.pets
-                        : Icons.warning_amber_rounded,
-                    size: 14,
-                    color: Colors.white,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(mode == DetectionMode.motion
-                      ? l.visitInProgress
-                      : l.shockInProgress),
-                ],
-              ),
             )
-          : HudPill(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    mode == DetectionMode.motion
-                        ? Icons.visibility_outlined
-                        : Icons.sensors,
-                    size: 14,
-                    color: Colors.white,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(mode == DetectionMode.motion ? l.watching : l.shockWatch),
-                  if (motion != null) ...[
-                    const SizedBox(width: 8),
-                    MotionMeter(level: motion.level, threshold: motion.threshold),
-                  ],
-                ],
-              ),
+          : pill(
+              watch ? Icons.visibility_outlined : Icons.sensors,
+              watch ? l.watching : l.shockWatch,
+              meter: watch,
             );
       // Long press: pretend something was detected, to try auto-save.
-      pills.add(GestureDetector(onLongPress: detection.simulate, child: pill));
+      pills.add(GestureDetector(onLongPress: detection.simulate, child: current));
     }
     if (mode != DetectionMode.off && detection.lowStorage) {
-      pills.add(HudPill(color: AppColors.rec, child: Text(l.lowStorageDetection)));
+      pills.add(
+        HudPill(color: AppColors.rec, child: Text(l.lowStorageDetection)),
+      );
     }
     return pills;
+  }
+
+  /// Watch mode: "Start watching" (big, centred) until it is started, then
+  /// a smaller "Stop watching" to move the phone again.
+  Widget? _watchButton(AppLocalizations l) {
+    final detection = widget.detection;
+    if (!detection.watchSelected) return null;
+    if (detection.watching) {
+      return HudButton(
+        icon: Icons.stop_circle_outlined,
+        label: l.stopWatching,
+        onPressed: detection.stopWatching,
+      );
+    }
+    if (detection.countdown != null) {
+      return HudButton(
+        icon: Icons.close,
+        label: l.cancel,
+        onPressed: detection.stopWatching,
+      );
+    }
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.live,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      ),
+      icon: const Icon(Icons.play_arrow),
+      label: Text(l.startWatching),
+      onPressed: detection.startWatching,
+    );
   }
 
   @override
@@ -389,6 +423,14 @@ class _LiveScreenState extends State<LiveScreen> {
                       onPressed: widget.recorder.switchCamera,
                     ),
                   ),
+                ),
+              // Watch mode: start / stop watching, above the time buttons.
+              if (_watchButton(l) case final button?)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 150,
+                  child: SafeArea(child: Center(child: button)),
                 ),
               // Bottom-left: time buttons
               Positioned(
