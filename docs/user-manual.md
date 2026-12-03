@@ -4,7 +4,7 @@ How to use the app, and how to run it in each environment: on an Android
 phone, in a browser, on an iPhone, in the Android emulator, and from the
 source code.
 
-Version described: 0.4.0.
+Version described: 0.5.0.
 
 ---
 
@@ -29,6 +29,13 @@ Dashcam Replay turns a phone into a dashcam. It films continuously but only
 keeps the **last few minutes** (2 by default), so storage never fills up.
 When something happens, tap **15s, 30s, 1m or 1m50** to keep that moment as
 a clip. Recording continues while you do.
+
+It can also save clips **by itself** (0.5.0):
+- **Watch mode** (Android): the phone watches a scene and saves each
+  "visit" when something moves: animals in the garden (it started with a
+  tester filming tortoises), birds at a feeder, a pet, a door.
+- **Shock detection** (phone apps): in the car, a shock or a hard brake
+  saves the 30 seconds before and after.
 
 ---
 
@@ -85,13 +92,70 @@ underneath). Tap **Live** to come back.
 | Setting | What it does |
 |---|---|
 | Time buttons | Save a clip (default) or open replay |
-| Buffer length | 2, 5 or 10 minutes of history |
+| Automatic detection | Off (default), when something moves (Watch mode, Android), or on a shock (car). See below |
+| Buffer length | 2, 5, 10, 30 minutes or 1 hour of history (browser: up to 10 minutes). 1 hour in 720p uses about 1.8 GB |
 | Video quality | 720p (default) or 1080p: sharper, but bigger files and a warmer phone |
 | Record sound | Off by default (it also records passengers). The microphone permission is asked the first time |
 | Always landscape | For a phone mounted sideways (phone app only) |
 | Keep screen on | The screen stays on while recording (on by default) |
 | Language | Phone language (default), English or Français |
 | About | Version and commit (tap to see the code), the salon's Instagram |
+
+### Watch mode: saving each visit automatically (Android)
+
+For a scene where something only happens from time to time: animals in the
+garden, birds at a feeder, a pet, a door.
+
+1. Put the phone on a stand, **plugged in**, pointed at the scene.
+2. Settings → Automatic detection → **When something moves**.
+3. Optional: **Detection zone** → drag a rectangle over the area to watch
+   (e.g. the ground in front of a shelter); motion elsewhere (trees, sky,
+   a road) is ignored.
+4. Back on the live screen, the **Watching** pill shows a small meter: how
+   much of the image changes right now. The white tick is the threshold.
+   Wave a hand in front of the camera: the bar passes the tick and
+   **Visit in progress** appears.
+
+Each visit becomes a clip by itself:
+
+```text
+  10 s before     the visitor moves        30 s after the last motion
+ |<---------->|------------------------|<-------------------------->|
+ [============================ one clip ============================]
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Sensitivity | Medium | Higher catches smaller or slower visitors, but also wind and shadows |
+| Kept before the detection | 10 s | Taken from the buffer: the clip shows the visitor arriving |
+| Kept after the last motion | 30 s | Recording goes on while it moves; a short pause stays in the same clip |
+| Maximum clip length | 5 min | A longer visit is split into several clips |
+| Detection zone | Whole image | Only motion inside the rectangle counts |
+
+Good to know:
+- A visitor that stays perfectly still for about a minute becomes "part of
+  the scene"; the visit then ends 30 s later. When it moves again, a new
+  visit starts.
+- When the whole image changes at once (a cloud, a light turned on), it is
+  not counted as a visit.
+- Automatic clips show a thumbnail of the moment of detection in the clip
+  list. Only the **50** most recent automatic clips are kept; clips saved
+  with the time buttons are never deleted.
+- If the phone has less than 500 MB free, no new automatic clip is saved (a
+  message says so).
+- The notification shows the number of visits ("Watching · 3 visits").
+- Long press on the **Watching** pill to simulate a detection (to try it).
+- Phones see poorly at night without light.
+- Some older phones can't analyse the image while recording: a message
+  says so, and recording continues normally.
+
+### Shock detection (car)
+
+Settings → Automatic detection → **On a shock (car)**. A shock or a hard
+brake saves 30 s before and 30 s after (more if shocks continue). The
+sensitivity setting chooses the force: Low ≈ 3 g, Medium ≈ 2 g, High ≈ 1.5 g
+(High may also catch potholes and speed bumps). The phone must be firmly
+mounted, or a phone falling from its holder will count as a shock.
 
 ### Recording in the background (Android)
 
@@ -387,6 +451,9 @@ that contain device paths with `MSYS_NO_PATHCONV=1`.
 | Recording stops in the background (Android) | Allow notifications; set battery usage to "Unrestricted"; don't swipe the app away (that quits it) |
 | The preview looks very zoomed (iPhone browser) | Fixed in 0.2.0: reload the page (About shows the version) |
 | A time button stays grey | The buffer doesn't hold that much video yet: wait |
+| Watch mode saves too many clips (wind, shadows) | Lower the sensitivity, or draw a detection zone that leaves out moving plants and the sky |
+| Watch mode misses the visitor | Raise the sensitivity; check that the visitor isn't tiny in the image (move the phone closer); look at the meter while it passes |
+| "This phone's camera can't do motion detection while recording" | The camera can't send a third image stream; Watch mode isn't available on this phone |
 | 1080p looks like 720p | The camera doesn't offer 1080p for recording; the app falls back to the best size available |
 | The APK won't install | Allow "install unknown apps"; if it says "signed differently", uninstall the old version first (export clips before) |
 | Clips gone in the browser | Browser clips last until the tab is closed or reloaded: export them |

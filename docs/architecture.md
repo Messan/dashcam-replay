@@ -5,7 +5,7 @@ It explains **what each part does, why it was built that way, and how the
 parts talk to each other**. Flutter concepts are explained the first time
 they appear, so a developer new to Flutter can follow.
 
-Version described: 0.4.0.
+Version described: 0.5.0.
 
 ---
 
@@ -31,6 +31,7 @@ Version described: 0.4.0.
 18. [Recipes: adding common features](#18-recipes-adding-common-features)
 19. [Known limitations and traps](#19-known-limitations-and-traps)
 20. [Translations (English, French)](#20-translations-english-french)
+21. [Automatic detection (Watch mode, shocks)](#21-automatic-detection-watch-mode-shocks)
 
 ---
 
@@ -107,6 +108,9 @@ lib/
     segment_files*.dart       files on phones vs blob URLs in the browser
   replay/
     replay_controller.dart    plays segments one after another
+  detection/                automatic clips (section 21)
+    event_recorder.dart       detections -> clips (before / after / cut)
+    detection_controller.dart motion + shocks -> events; notification text
   clips/
     clip*.dart                saving and listing clips
     export/                   exporting a clip as one video
@@ -116,6 +120,7 @@ lib/
 android/app/src/main/kotlin/com/okatana/dashcamreplay/
   MainActivity.kt           Android screen + bridge to Dart
   GaplessRecorder.kt        native camera + encoder recorder
+  MotionDetector.kt         Watch mode: motion in the image, thumbnails
   RecorderService.kt        keeps recording in the background
   ClipExporter.kt           joins segments, saves to the gallery
 test/                       unit tests
@@ -579,11 +584,15 @@ browser).
 | Time buttons | `TimeButtonAction` | save clip | `LiveScreen` |
 | Record sound | bool | off | `SegmentRecorder` (restart) |
 | Camera | String? | back | `SegmentRecorder` (restart) |
-| Buffer length | 2/5/10 min | 2 | `RingBuffer.maxDuration` (via `main.dart`) |
+| Buffer length | 2/5/10/30/60 min (browser: up to 10) | 2 | `RingBuffer.maxDuration` (via `main.dart`) |
 | Video quality | `VideoQuality` | 720p | `SegmentRecorder` (restart) |
 | Orientation | `ScreenOrientation` | auto | `SystemChrome` (via `main.dart`) |
 | Keep screen on | bool | on | `LiveScreen` (`wakelock_plus`) |
 | Language | `AppLanguage` | phone language | `MaterialApp.locale` (via `main.dart`) |
+| Detection | `DetectionMode` | off | `SegmentRecorder` (restart for motion), `DetectionController` |
+| Sensitivity | `Sensitivity` | medium | native `motionConfig` (live), shock threshold |
+| Before / after / max clip | 5-10-30 s / 10-30-60 s / 2-5-10 min | 10 s / 30 s / 5 min | `EventTiming` |
+| Detection zone | 4 doubles or null | whole image | native `motionConfig` (live) |
 
 **Adding a setting** is described in [recipe 18.1](#181-add-a-setting).
 
@@ -671,8 +680,13 @@ See [user-manual.md](user-manual.md) for the exact commands.
 
 - `flutter analyze` must report no issues.
 - `flutter test` runs the unit tests: ring buffer (trimming, hold, keepFrom,
-  locate), clip store (waiting for the current segment), camera switch rule,
-  and the settings screen in English and French.
+  locate), clip store (waiting for the current segment, ranges, triggers,
+  cap on automatic clips), event recorder (whole visits, cuts, no
+  double-saving, buffer kept, low storage), camera switch rule, and the
+  settings screen in English and French.
+  - Watch mode on the emulator: the **front** camera's test image moves
+    (detections), the back camera's room is still. Shocks:
+    `adb emu sensor set acceleration 25:9.8:0` then back to `0:9.81:0`.
 - **Manual checks that matter** (the camera can't be unit-tested):
   - Android emulator: the back camera shows a virtual room. Install with
     `adb install -r build/app/outputs/flutter-apk/app-debug.apk`.
@@ -769,6 +783,17 @@ doesn't need to change.
   error details coming from the system stay in English, under a translated
   title. The iPhone permission texts (camera, microphone) follow the
   **phone's** language too (`InfoPlist.strings`, read by iOS itself).
+  Exception: in detection mode, Dart replaces the notification text with
+  one in the app's language ("Watching · 3 visits").
+- **Detection:** restarting the recorder (camera switch, quality, turning
+  Watch mode on/off) ends the current visit (its clip is saved). Watch mode
+  is Android only (the browser and the iPhone plugin give no image stream
+  while recording). Night: phones see little without light. Motion
+  thresholds were tuned on the emulator; real scenes (grass in the wind,
+  small animals far away) need real tests: the motion meter is there for
+  that.
+- **Long buffers** (30 min, 1 h) are files: about 30 MB per minute in 720p
+  (1.8 GB per hour), 60 MB in 1080p.
 
 ---
 
@@ -820,3 +845,107 @@ add `de` to `CFBundleLocalizations` in `ios/Runner/Info.plist`, add
 
 **Numbers and dates:** use `NumberFormat` / `DateFormat` from `intl` with
 the current locale (e.g. the export size: "12.4 MB" / "12,4 Mo").
+
+---
+
+## 21. Automatic detection (Watch mode, shocks)
+
+Since 0.5.0 the app can save clips **by itself**:
+
+- **Watch mode** (`DetectionMode.motion`, Android): something moves in the
+  image. Made for a tester filming tortoises (a camera trap), also good
+  for any animal, a garden, a door.
+- **Shock mode** (`DetectionMode.shock`, phone apps): the phone feels a
+  shock or a hard brake (car).
+
+```mermaid
+flowchart LR
+  subgraph Android["Kotlin (GaplessRecorder)"]
+    CAM["camera"] --> IR["ImageReader<br/>~320×180 YUV"]
+    IR --> MD["MotionDetector<br/>2 analyses / s"]
+  end
+  MD -- "'motion' events<br/>(level, threshold, detected, jpeg)" --> SR["SegmentRecorder<br/>.motionSamples"]
+  ACC["sensors_plus<br/>accelerometer"] --> DC
+  SR --> DC["DetectionController"]
+  DC -- "activity(at, timing)" --> ER["EventRecorder"]
+  DC -- "tick() every second" --> ER
+  ER -- "saveRange(from, to, trigger, thumbnail)" --> CS["ClipStore"]
+  ER -- "keepFrom / unkeep" --> RB["RingBuffer"]
+  DC -- "notificationStatus" --> NOTIF["Android notification<br/>'Watching · 3 visits'"]
+```
+
+### 21.1 The event recorder (shared by every trigger)
+
+`lib/detection/event_recorder.dart`. A detection starts an **event**; each
+new detection (`activity`) pushes its end further. The clip covers:
+
+```text
+ before    detection     activity    activity            end
+   |<-10s->|-------------|-----------|<------ 30s ------->|
+   [==================== saved clip =====================]
+```
+
+| Rule | Why |
+|---|---|
+| Starts `before` (5/10/30 s) before the detection, from the buffer | the visitor's arrival is in the clip |
+| Ends `after` (10/30/60 s) after the **last** activity | a short pause doesn't cut the visit |
+| Cut every `maxLength` (2/5/10 min); the event goes on | no endless file; clips stay exportable |
+| A new event never starts before the previous clip's end | no footage saved twice |
+| `timeline.keepFrom(this, start)` while the event lasts | a 10-min visit survives a 2-min buffer |
+| No new event below 500 MB free (`lowStorage`) | the phone never fills up |
+
+Time is passed in (`activity(at)`, `tick(now)`), never read from the clock,
+so `test/event_recorder_test.dart` replays whole visits instantly.
+
+Shock events use a fixed window: 30 s before, 30 s after
+(`DetectionController.shockBefore/After`).
+
+### 21.2 Motion detection (Android, Kotlin)
+
+`MotionDetector.kt`, fed by a **third camera output** (`ImageReader`,
+YUV, the smallest 16:9 size ≥ 320 px wide) next to the preview and the
+encoder. No AI, just arithmetic:
+
+1. Two images per second are reduced to a grid of **64×48 cells** (average
+   brightness of each cell, from the Y plane).
+2. Each cell is compared with a **reference grid** (the scene without the
+   visitor). Changed = brightness difference above 30/22/15 (sensitivity
+   low/medium/high).
+3. **Level** = share of the watched cells that changed. Motion when the level
+   is ≥ 2 % / 1 % / 0.4 % on **two analyses in a row**.
+4. The reference follows the scene: unchanged cells blend in fast (10 % per
+   analysis), changed cells very slowly (1 %). A slow tortoise stays
+   visible; one that stays still ~1 minute becomes part of the scene.
+5. Above **50 %** changed at once it's a lighting change (cloud, lamp): the
+   reference is reset, no detection.
+6. **Zone:** cells outside the zone are ignored. The zone is stored in the
+   *upright image* (as the user draws it, 0..1) and converted to the
+   camera image with the same rotation as the video
+   (`videoRotation()`), mirrored for the front camera.
+7. When motion starts, the frame is converted to a small upright **JPEG**
+   (≤ 320 px wide): the clip's thumbnail.
+
+If the camera refuses three outputs (`onConfigureFailed`), the session is
+reopened **without** the analysis stream and Dart gets
+`motionUnavailable` (shown on the live screen). Recording never fails
+because of detection.
+
+### 21.3 What the user sees
+
+| Where | What |
+|---|---|
+| Live screen | "Watching" pill with a **motion meter** (tick = threshold); "Visit in progress" (red) during an event; long press on the pill simulates a detection |
+| Notification (Android) | "Watching · 3 visits" / "Shock detection on · 1 incident", set from Dart in the app's language (`notificationStatus`), even with the screen off |
+| Clip list | thumbnail (motion) or icon, "· Motion detected" / "· Shock detected"; only the newest **50** automatic clips are kept (`ClipStore.maxAutoClips`), manual clips never deleted |
+| Settings | mode, sensitivity, before / after / max length, zone (`ZoneScreen`: the whole camera image, drag a rectangle) |
+
+### 21.4 Files
+
+| File | Role |
+|---|---|
+| `lib/detection/event_recorder.dart` | events → clips (before, extend, after, cut) |
+| `lib/detection/detection_controller.dart` | wires detectors, settings, free space, notification |
+| `android/.../MotionDetector.kt` | brightness grid, reference, zone, thumbnail |
+| `android/.../GaplessRecorder.kt` | the `ImageReader` output, `setMotionConfig` |
+| `lib/ui/zone_screen.dart` | drawing the zone |
+| `lib/clips/clip.dart` | `ClipTrigger`, `thumbnail` (saved in `clip.json`) |
