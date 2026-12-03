@@ -5,6 +5,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../clips/clip_store.dart';
 import '../config.dart';
+import '../detection/detection_controller.dart';
 import '../l10n/app_localizations.dart';
 import '../recording/ring_buffer.dart';
 import '../recording/segment_recorder.dart';
@@ -31,8 +32,10 @@ class LiveScreen extends StatefulWidget {
     required this.buffer,
     required this.clips,
     required this.settings,
+    required this.detection,
   });
 
+  final DetectionController detection;
   final SegmentRecorder recorder;
   final RingBuffer buffer;
   final ClipStore clips;
@@ -148,9 +151,73 @@ class _LiveScreenState extends State<LiveScreen> {
   void _openSettings() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsScreen(settings: widget.settings),
+        builder: (_) => SettingsScreen(
+          settings: widget.settings,
+          recorder: widget.recorder,
+        ),
       ),
     );
+  }
+
+  /// Watch mode / shock detection: what it is doing right now.
+  List<Widget> _detectionPills(AppLocalizations l) {
+    final detection = widget.detection;
+    final events = detection.events;
+    final pills = <Widget>[];
+    if (widget.settings.detection == DetectionMode.motion &&
+        widget.recorder.motionUnavailable) {
+      pills.add(HudPill(color: AppColors.replay, child: Text(l.motionUnavailable)));
+    }
+    final mode = detection.mode;
+    if (mode != DetectionMode.off) {
+      final motion = detection.lastMotion;
+      final Widget pill = events.active
+          ? HudPill(
+              color: AppColors.rec,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    mode == DetectionMode.motion
+                        ? Icons.pets
+                        : Icons.warning_amber_rounded,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(mode == DetectionMode.motion
+                      ? l.visitInProgress
+                      : l.shockInProgress),
+                ],
+              ),
+            )
+          : HudPill(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    mode == DetectionMode.motion
+                        ? Icons.visibility_outlined
+                        : Icons.sensors,
+                    size: 14,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(mode == DetectionMode.motion ? l.watching : l.shockWatch),
+                  if (motion != null) ...[
+                    const SizedBox(width: 8),
+                    MotionMeter(level: motion.level, threshold: motion.threshold),
+                  ],
+                ],
+              ),
+            );
+      // Long press: pretend something was detected, to try auto-save.
+      pills.add(GestureDetector(onLongPress: detection.simulate, child: pill));
+    }
+    if (mode != DetectionMode.off && detection.lowStorage) {
+      pills.add(HudPill(color: AppColors.rec, child: Text(l.lowStorageDetection)));
+    }
+    return pills;
   }
 
   @override
@@ -163,6 +230,7 @@ class _LiveScreenState extends State<LiveScreen> {
         widget.buffer,
         widget.clips,
         widget.settings,
+        widget.detection,
       ]),
       builder: (context, _) {
         final l = AppLocalizations.of(context);
@@ -215,6 +283,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           ),
                         ),
                       ),
+                      ..._detectionPills(l),
                       if (saving)
                         HudPill(
                           color: AppColors.accent,

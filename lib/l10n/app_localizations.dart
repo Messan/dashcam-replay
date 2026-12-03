@@ -445,6 +445,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cannot play this video'**
   String get cannotPlay;
+
+  /// Android recording notification text in Watch mode.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Watching · no visit yet} =1{Watching · 1 visit} other{Watching · {count} visits}}'**
+  String watchingStatus(int count);
+
+  /// Android recording notification text in shock mode.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Shock detection on} =1{Shock detection on · 1 incident} other{Shock detection on · {count} incidents}}'**
+  String shockStatus(int count);
+
+  /// Live screen: label of the motion meter (Watch mode on).
+  ///
+  /// In en, this message translates to:
+  /// **'Watching'**
+  String get watching;
+
+  /// No description provided for @shockWatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Shock detection'**
+  String get shockWatch;
+
+  /// Live screen banner while motion is being recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit in progress'**
+  String get visitInProgress;
+
+  /// No description provided for @shockInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Shock detected · saving'**
+  String get shockInProgress;
+
+  /// No description provided for @motionUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone\'s camera can\'t do motion detection while recording.'**
+  String get motionUnavailable;
+
+  /// No description provided for @lowStorageDetection.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone almost full: no new automatic clips.'**
+  String get lowStorageDetection;
+
+  /// No description provided for @sectionDetection.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic detection'**
+  String get sectionDetection;
+
+  /// No description provided for @detectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a clip automatically'**
+  String get detectionTitle;
+
+  /// No description provided for @detectionOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get detectionOff;
+
+  /// No description provided for @detectionMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'When something moves'**
+  String get detectionMotion;
+
+  /// No description provided for @detectionShock.
+  ///
+  /// In en, this message translates to:
+  /// **'On a shock (car)'**
+  String get detectionShock;
+
+  /// No description provided for @detectionSubtitleOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the time buttons save clips.'**
+  String get detectionSubtitleOff;
+
+  /// No description provided for @detectionSubtitleMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch mode: for animals, a garden… The phone watches and saves each visit. Put it on a stand, plugged in.'**
+  String get detectionSubtitleMotion;
+
+  /// No description provided for @detectionSubtitleShock.
+  ///
+  /// In en, this message translates to:
+  /// **'In the car: a shock or a hard brake saves 30 s before and 30 s after.'**
+  String get detectionSubtitleShock;
+
+  /// No description provided for @detectionMotionAndroidOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Motion detection needs the Android app for now.'**
+  String get detectionMotionAndroidOnly;
+
+  /// No description provided for @sensitivityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensitivity'**
+  String get sensitivityTitle;
+
+  /// No description provided for @sensitivitySubtitleMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Higher catches smaller or slower visitors, with more false alarms (wind, shadows).'**
+  String get sensitivitySubtitleMotion;
+
+  /// No description provided for @sensitivitySubtitleShock.
+  ///
+  /// In en, this message translates to:
+  /// **'Higher catches lighter shocks, but also potholes and speed bumps.'**
+  String get sensitivitySubtitleShock;
+
+  /// No description provided for @sensitivityLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get sensitivityLow;
+
+  /// No description provided for @sensitivityMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get sensitivityMedium;
+
+  /// No description provided for @sensitivityHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get sensitivityHigh;
+
+  /// No description provided for @beforeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept before the detection'**
+  String get beforeTitle;
+
+  /// No description provided for @beforeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Taken from the buffer: the clip starts before the visitor was seen.'**
+  String get beforeSubtitle;
+
+  /// No description provided for @afterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept after the last motion'**
+  String get afterTitle;
+
+  /// No description provided for @afterSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording goes on while it moves, then stops after this time without motion.'**
+  String get afterSubtitle;
+
+  /// No description provided for @maxClipTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum clip length'**
+  String get maxClipTitle;
+
+  /// No description provided for @maxClipSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A longer visit is split into several clips.'**
+  String get maxClipSubtitle;
+
+  /// No description provided for @seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} s'**
+  String seconds(int count);
+
+  /// No description provided for @hours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String hours(int count);
+
+  /// No description provided for @zoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Detection zone'**
+  String get zoneTitle;
+
+  /// No description provided for @zoneWhole.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole image'**
+  String get zoneWhole;
+
+  /// No description provided for @zonePart.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of the image'**
+  String get zonePart;
+
+  /// No description provided for @zoneEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Zone to watch'**
+  String get zoneEditTitle;
+
+  /// No description provided for @zoneEditHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag on the image to draw the area to watch. Motion elsewhere is ignored.'**
+  String get zoneEditHint;
+
+  /// No description provided for @zoneNeedsCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Start recording to see the image.'**
+  String get zoneNeedsCamera;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @clipMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Motion detected'**
+  String get clipMotion;
+
+  /// No description provided for @clipShock.
+  ///
+  /// In en, this message translates to:
+  /// **'Shock detected'**
+  String get clipShock;
+
+  /// No description provided for @autoClipsKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic clips: only the latest 50 are kept. Clips saved with the time buttons are never deleted.'**
+  String get autoClipsKept;
+
+  /// No description provided for @bufferLongHint.
+  ///
+  /// In en, this message translates to:
+  /// **'1 h at 720p uses about 1.8 GB.'**
+  String get bufferLongHint;
 }
 
 class _AppLocalizationsDelegate

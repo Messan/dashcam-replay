@@ -128,7 +128,7 @@ class RecorderService : Service() {
         return builder
             .setSmallIcon(R.drawable.ic_stat_recording)
             .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(R.string.notification_text))
+            .setContentText(statusText ?: getString(R.string.notification_text))
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(
@@ -146,7 +146,13 @@ class RecorderService : Service() {
         stopSelf()
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
     override fun onDestroy() {
+        instance = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
@@ -161,6 +167,19 @@ class RecorderService : Service() {
         private val main = Handler(Looper.getMainLooper())
         private val delayedStop = Runnable { pendingStopContext?.let(::reallyStop) }
         private var pendingStopContext: Context? = null
+
+        /** Replaces the notification's text (null = the default one). */
+        private var statusText: String? = null
+        private var instance: RecorderService? = null
+
+        /** Updates the text under the notification's title. */
+        fun setStatus(context: Context, text: String?) {
+            if (text == statusText) return
+            statusText = text
+            val service = instance ?: return
+            context.getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, service.buildNotification())
+        }
 
         /** Starts (or updates) the service; call while the app is on screen. */
         fun start(context: Context, audio: Boolean) {

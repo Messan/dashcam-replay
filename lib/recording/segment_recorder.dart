@@ -41,6 +41,34 @@ class SegmentRecorder extends ChangeNotifier {
   static bool get useNative =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// Motion detection in the image needs the native recorder (Android).
+  static bool get supportsMotion => useNative;
+
+  final _motion = StreamController<MotionSample>.broadcast();
+
+  /// Motion analyses (Watch mode, Android), twice per second.
+  Stream<MotionSample> get motionSamples => _motion.stream;
+
+  bool _motionOn = false;
+
+  /// True while the image is analysed for motion.
+  bool get motionOn => _motionOn;
+
+  bool _motionUnavailable = false;
+
+  /// True when this phone's camera refused the extra image stream needed
+  /// for motion detection.
+  bool get motionUnavailable => _motionUnavailable;
+
+  bool get _wantsMotion =>
+      supportsMotion && settings.detection == DetectionMode.motion;
+
+  MotionConfig get _motionConfig => MotionConfig(
+        sensitivity: settings.sensitivity.index,
+        zone: settings.zone,
+      );
+  MotionConfig? _startedMotionConfig;
+
   CameraController? _controller;
 
   /// Camera plugin preview (browser, iPhone).
@@ -103,6 +131,7 @@ class SegmentRecorder extends ChangeNotifier {
   bool? _startedSound;
   String? _startedCamera;
   VideoQuality? _startedQuality;
+  bool? _startedMotion;
 
   bool _stoppedByUser = false;
 
@@ -141,6 +170,7 @@ class SegmentRecorder extends ChangeNotifier {
     _startedSound = settings.recordSound;
     _startedCamera = settings.camera;
     _startedQuality = settings.quality;
+    _startedMotion = _wantsMotion;
     if (useNative) return _startNative();
     try {
       final cameras = await availableCameras();
@@ -196,7 +226,14 @@ class SegmentRecorder extends ChangeNotifier {
         facing: settings.camera == 'front' ? 'front' : 'back',
         audio: settings.recordSound,
         lines: settings.quality.lines,
+        motion: _wantsMotion ? _motionConfig : null,
         onSegment: buffer.add,
+        onMotion: _motion.add,
+        onMotionUnavailable: () {
+          _motionOn = false;
+          _motionUnavailable = true;
+          notifyListeners();
+        },
         onRotation: (degrees) {
           _displayRotation = degrees;
           notifyListeners();
@@ -209,6 +246,9 @@ class SegmentRecorder extends ChangeNotifier {
       _displayRotation = started.displayRotation;
       _facings = started.facings;
       _soundOn = started.audio;
+      _motionOn = started.motion;
+      _motionUnavailable = _wantsMotion && !started.motion;
+      _startedMotionConfig = _motionConfig;
       _zoomControl = CaptureZoom(
         min: started.zoomMin,
         max: started.zoomMax,
@@ -227,6 +267,7 @@ class SegmentRecorder extends ChangeNotifier {
     _native = null;
     _nativePreview = null;
     _soundOn = false;
+    _motionOn = false;
     _zoomControl = null;
     _zoom = 1;
     _stoppedByUser = true;
@@ -249,6 +290,7 @@ class SegmentRecorder extends ChangeNotifier {
     await _controller?.dispose();
     _controller = null;
     _soundOn = false;
+    _motionOn = false;
     _zoomControl = null;
     _zoom = 1;
     if (_status != RecorderStatus.error) _setStatus(RecorderStatus.idle);
@@ -294,7 +336,15 @@ class SegmentRecorder extends ChangeNotifier {
     if (_status != RecorderStatus.recording || _restarting != null) return;
     if (settings.recordSound == _startedSound &&
         settings.camera == _startedCamera &&
-        settings.quality == _startedQuality) {
+        settings.quality == _startedQuality &&
+        _wantsMotion == _startedMotion) {
+      // Sensitivity or zone changed: no restart needed.
+      final config = _motionConfig;
+      final native = _native;
+      if (_motionOn && native != null && config != _startedMotionConfig) {
+        _startedMotionConfig = config;
+        native.setMotionConfig(config).catchError((_) {});
+      }
       return;
     }
     _restarting = () async {
@@ -308,6 +358,7 @@ class SegmentRecorder extends ChangeNotifier {
   @override
   void dispose() {
     settings.removeListener(_onSettingsChanged);
+    _motion.close();
     super.dispose();
   }
 

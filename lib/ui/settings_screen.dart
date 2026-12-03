@@ -1,18 +1,24 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../build_info.dart';
 import '../l10n/app_localizations.dart';
+import '../recording/segment_recorder.dart';
 import '../settings/app_settings.dart';
 import 'app_colors.dart';
 import 'widgets/okatana_mark.dart';
+import 'zone_screen.dart';
 
-/// Settings: time buttons, recording, display, about.
+/// Settings: time buttons, detection, recording, display, about.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.settings});
+  const SettingsScreen({super.key, required this.settings, this.recorder});
 
   final AppSettings settings;
+
+  /// Needed to draw the detection zone on the live image.
+  final SegmentRecorder? recorder;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +58,7 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
+            ..._detection(context, l),
             _Section(l.sectionRecording),
             ListTile(
               leading: const Icon(Icons.history),
@@ -60,7 +67,7 @@ class SettingsScreen extends StatelessWidget {
               trailing: _Choice<int>(
                 value: settings.bufferLength.inMinutes,
                 values: AppSettings.bufferChoices,
-                label: l.minutes,
+                label: (m) => m >= 60 ? l.hours(m ~/ 60) : l.minutes(m),
                 onChanged: settings.setBufferMinutes,
               ),
             ),
@@ -193,6 +200,120 @@ class SettingsScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+extension on SettingsScreen {
+  /// Automatic detection: mode, then the options of that mode.
+  List<Widget> _detection(BuildContext context, AppLocalizations l) {
+    final mode = settings.detection;
+    final motionHere = SegmentRecorder.supportsMotion;
+    // Shocks: the phone apps (the browser's motion sensor is unreliable).
+    const shockHere = !kIsWeb;
+    return [
+      _Section(l.sectionDetection),
+      RadioGroup<DetectionMode>(
+        groupValue: mode,
+        onChanged: (value) {
+          if (value != null) settings.setDetection(value);
+        },
+        child: Column(
+          children: [
+            RadioListTile<DetectionMode>(
+              value: DetectionMode.off,
+              secondary: const Icon(Icons.do_not_disturb_on_outlined),
+              title: Text(l.detectionOff),
+              subtitle: Text(l.detectionSubtitleOff),
+            ),
+            RadioListTile<DetectionMode>(
+              value: DetectionMode.motion,
+              enabled: motionHere,
+              secondary: const Icon(Icons.pets),
+              title: Text(l.detectionMotion),
+              subtitle: Text(motionHere
+                  ? l.detectionSubtitleMotion
+                  : l.detectionMotionAndroidOnly),
+            ),
+            if (shockHere)
+              RadioListTile<DetectionMode>(
+                value: DetectionMode.shock,
+                secondary: const Icon(Icons.car_crash_outlined),
+                title: Text(l.detectionShock),
+                subtitle: Text(l.detectionSubtitleShock),
+              ),
+          ],
+        ),
+      ),
+      if (mode != DetectionMode.off)
+        ListTile(
+          leading: const Icon(Icons.tune),
+          title: Text(l.sensitivityTitle),
+          subtitle: Text(mode == DetectionMode.motion
+              ? l.sensitivitySubtitleMotion
+              : l.sensitivitySubtitleShock),
+          trailing: _Choice<Sensitivity>(
+            value: settings.sensitivity,
+            values: Sensitivity.values,
+            label: (s) => switch (s) {
+              Sensitivity.low => l.sensitivityLow,
+              Sensitivity.medium => l.sensitivityMedium,
+              Sensitivity.high => l.sensitivityHigh,
+            },
+            onChanged: settings.setSensitivity,
+          ),
+        ),
+      if (mode == DetectionMode.motion) ...[
+        ListTile(
+          leading: const Icon(Icons.fast_rewind_outlined),
+          title: Text(l.beforeTitle),
+          subtitle: Text(l.beforeSubtitle),
+          trailing: _Choice<int>(
+            value: settings.before.inSeconds,
+            values: AppSettings.beforeChoices,
+            label: l.seconds,
+            onChanged: settings.setBeforeSeconds,
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.timer_outlined),
+          title: Text(l.afterTitle),
+          subtitle: Text(l.afterSubtitle),
+          trailing: _Choice<int>(
+            value: settings.after.inSeconds,
+            values: AppSettings.afterChoices,
+            label: l.seconds,
+            onChanged: settings.setAfterSeconds,
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.content_cut),
+          title: Text(l.maxClipTitle),
+          subtitle: Text(l.maxClipSubtitle),
+          trailing: _Choice<int>(
+            value: settings.maxClipLength.inMinutes,
+            values: AppSettings.maxClipChoices,
+            label: l.minutes,
+            onChanged: settings.setMaxClipMinutes,
+          ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.crop_free),
+          title: Text(l.zoneTitle),
+          subtitle: Text(settings.zone == null ? l.zoneWhole : l.zonePart),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: recorder == null
+              ? null
+              : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ZoneScreen(
+                        settings: settings,
+                        recorder: recorder!,
+                      ),
+                    ),
+                  ),
+        ),
+      ],
+    ];
   }
 }
 

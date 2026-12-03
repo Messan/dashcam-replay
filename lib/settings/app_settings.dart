@@ -52,6 +52,22 @@ enum AppLanguage {
   final String nativeName;
 }
 
+/// Automatic detection: what makes the app save a clip by itself.
+enum DetectionMode {
+  /// No automatic clips (default): only the time buttons save.
+  off,
+
+  /// Watch mode: something moving in the image (animals, garden…).
+  /// Android only for now.
+  motion,
+
+  /// Dashcam mode: a shock or a hard brake felt by the phone (car).
+  shock,
+}
+
+/// How easily a detection triggers.
+enum Sensitivity { low, medium, high }
+
 /// User settings, remembered between launches.
 ///
 /// `shared_preferences` is a small key/value store: Android/iOS preferences
@@ -67,9 +83,26 @@ class AppSettings extends ChangeNotifier {
   static const _kOrientation = 'orientation';
   static const _kKeepScreenOn = 'keepScreenOn';
   static const _kLanguage = 'language';
+  static const _kDetection = 'detection';
+  static const _kSensitivity = 'sensitivity';
+  static const _kBeforeSeconds = 'beforeSeconds';
+  static const _kAfterSeconds = 'afterSeconds';
+  static const _kMaxClipMinutes = 'maxClipMinutes';
+  static const _kZone = 'detectionZone';
 
-  /// The buffer lengths offered (minutes).
-  static const bufferChoices = [2, 5, 10];
+  /// The buffer lengths offered (minutes). The browser keeps the video in
+  /// memory, so it stops at 10 minutes; phones store it as files.
+  static const bufferChoices =
+      kIsWeb ? [2, 5, 10] : [2, 5, 10, 30, 60];
+
+  /// Detection: time kept before the detection (seconds).
+  static const beforeChoices = [5, 10, 30];
+
+  /// Detection: time kept after the last motion (seconds).
+  static const afterChoices = [10, 30, 60];
+
+  /// Detection: maximum length of one automatic clip (minutes).
+  static const maxClipChoices = [2, 5, 10];
 
   final SharedPreferences? _prefs;
   TimeButtonAction _timeButtonAction = TimeButtonAction.saveClip;
@@ -80,6 +113,12 @@ class AppSettings extends ChangeNotifier {
   ScreenOrientation _orientation = ScreenOrientation.auto;
   bool _keepScreenOn = true;
   AppLanguage _language = AppLanguage.system;
+  DetectionMode _detection = DetectionMode.off;
+  Sensitivity _sensitivity = Sensitivity.medium;
+  int _beforeSeconds = 10;
+  int _afterSeconds = 30;
+  int _maxClipMinutes = 5;
+  List<double>? _zone;
 
   TimeButtonAction get timeButtonAction => _timeButtonAction;
 
@@ -103,6 +142,23 @@ class AppSettings extends ChangeNotifier {
 
   AppLanguage get language => _language;
 
+  DetectionMode get detection => _detection;
+
+  Sensitivity get sensitivity => _sensitivity;
+
+  /// Watch mode: video kept before the detection.
+  Duration get before => Duration(seconds: _beforeSeconds);
+
+  /// Watch mode: video kept after the last motion.
+  Duration get after => Duration(seconds: _afterSeconds);
+
+  /// A longer visit is split into clips of this length.
+  Duration get maxClipLength => Duration(minutes: _maxClipMinutes);
+
+  /// Watched area in the upright image: left, top, right, bottom (0..1).
+  /// Null: the whole image.
+  List<double>? get zone => _zone;
+
   static Future<AppSettings> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -113,6 +169,11 @@ class AppSettings extends ChangeNotifier {
       }
 
       final minutes = prefs.getInt(_kBufferMinutes);
+      int choice(String key, List<int> choices, int fallback) {
+        final v = prefs.getInt(key);
+        return choices.contains(v) ? v! : fallback;
+      }
+
       return AppSettings._(prefs)
         .._timeButtonAction = byName(TimeButtonAction.values,
             _kTimeButtonAction, TimeButtonAction.saveClip)
@@ -125,7 +186,15 @@ class AppSettings extends ChangeNotifier {
             ScreenOrientation.values, _kOrientation, ScreenOrientation.auto)
         .._keepScreenOn = prefs.getBool(_kKeepScreenOn) ?? true
         .._language =
-            byName(AppLanguage.values, _kLanguage, AppLanguage.system);
+            byName(AppLanguage.values, _kLanguage, AppLanguage.system)
+        .._detection =
+            byName(DetectionMode.values, _kDetection, DetectionMode.off)
+        .._sensitivity =
+            byName(Sensitivity.values, _kSensitivity, Sensitivity.medium)
+        .._beforeSeconds = choice(_kBeforeSeconds, beforeChoices, 10)
+        .._afterSeconds = choice(_kAfterSeconds, afterChoices, 30)
+        .._maxClipMinutes = choice(_kMaxClipMinutes, maxClipChoices, 5)
+        .._zone = _parseZone(prefs.getString(_kZone));
     } catch (_) {
       // Storage unavailable (e.g. private browsing): use defaults.
       return AppSettings._(null);
@@ -178,5 +247,54 @@ class AppSettings extends ChangeNotifier {
     _language = value;
     notifyListeners();
     await _prefs?.setString(_kLanguage, value.name);
+  }
+
+  Future<void> setDetection(DetectionMode value) async {
+    _detection = value;
+    notifyListeners();
+    await _prefs?.setString(_kDetection, value.name);
+  }
+
+  Future<void> setSensitivity(Sensitivity value) async {
+    _sensitivity = value;
+    notifyListeners();
+    await _prefs?.setString(_kSensitivity, value.name);
+  }
+
+  Future<void> setBeforeSeconds(int value) async {
+    _beforeSeconds = value;
+    notifyListeners();
+    await _prefs?.setInt(_kBeforeSeconds, value);
+  }
+
+  Future<void> setAfterSeconds(int value) async {
+    _afterSeconds = value;
+    notifyListeners();
+    await _prefs?.setInt(_kAfterSeconds, value);
+  }
+
+  Future<void> setMaxClipMinutes(int value) async {
+    _maxClipMinutes = value;
+    notifyListeners();
+    await _prefs?.setInt(_kMaxClipMinutes, value);
+  }
+
+  /// [value]: left, top, right, bottom (0..1), or null for the whole image.
+  Future<void> setZone(List<double>? value) async {
+    _zone = value;
+    notifyListeners();
+    if (value == null) {
+      await _prefs?.remove(_kZone);
+    } else {
+      await _prefs?.setString(_kZone, value.join(','));
+    }
+  }
+
+  static List<double>? _parseZone(String? stored) {
+    final parts = stored?.split(',').map(double.tryParse).toList();
+    if (parts == null || parts.length != 4 || parts.contains(null)) {
+      return null;
+    }
+    return parts.cast<double>();
   }
 }

@@ -206,4 +206,163 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cannotPlay => 'Cannot play this video';
+
+  @override
+  String watchingStatus(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Watching · $count visits',
+      one: 'Watching · 1 visit',
+      zero: 'Watching · no visit yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shockStatus(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Shock detection on · $count incidents',
+      one: 'Shock detection on · 1 incident',
+      zero: 'Shock detection on',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get watching => 'Watching';
+
+  @override
+  String get shockWatch => 'Shock detection';
+
+  @override
+  String get visitInProgress => 'Visit in progress';
+
+  @override
+  String get shockInProgress => 'Shock detected · saving';
+
+  @override
+  String get motionUnavailable =>
+      'This phone\'s camera can\'t do motion detection while recording.';
+
+  @override
+  String get lowStorageDetection =>
+      'Phone almost full: no new automatic clips.';
+
+  @override
+  String get sectionDetection => 'Automatic detection';
+
+  @override
+  String get detectionTitle => 'Save a clip automatically';
+
+  @override
+  String get detectionOff => 'Off';
+
+  @override
+  String get detectionMotion => 'When something moves';
+
+  @override
+  String get detectionShock => 'On a shock (car)';
+
+  @override
+  String get detectionSubtitleOff => 'Only the time buttons save clips.';
+
+  @override
+  String get detectionSubtitleMotion =>
+      'Watch mode: for animals, a garden… The phone watches and saves each visit. Put it on a stand, plugged in.';
+
+  @override
+  String get detectionSubtitleShock =>
+      'In the car: a shock or a hard brake saves 30 s before and 30 s after.';
+
+  @override
+  String get detectionMotionAndroidOnly =>
+      'Motion detection needs the Android app for now.';
+
+  @override
+  String get sensitivityTitle => 'Sensitivity';
+
+  @override
+  String get sensitivitySubtitleMotion =>
+      'Higher catches smaller or slower visitors, with more false alarms (wind, shadows).';
+
+  @override
+  String get sensitivitySubtitleShock =>
+      'Higher catches lighter shocks, but also potholes and speed bumps.';
+
+  @override
+  String get sensitivityLow => 'Low';
+
+  @override
+  String get sensitivityMedium => 'Medium';
+
+  @override
+  String get sensitivityHigh => 'High';
+
+  @override
+  String get beforeTitle => 'Kept before the detection';
+
+  @override
+  String get beforeSubtitle =>
+      'Taken from the buffer: the clip starts before the visitor was seen.';
+
+  @override
+  String get afterTitle => 'Kept after the last motion';
+
+  @override
+  String get afterSubtitle =>
+      'Recording goes on while it moves, then stops after this time without motion.';
+
+  @override
+  String get maxClipTitle => 'Maximum clip length';
+
+  @override
+  String get maxClipSubtitle => 'A longer visit is split into several clips.';
+
+  @override
+  String seconds(int count) {
+    return '$count s';
+  }
+
+  @override
+  String hours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get zoneTitle => 'Detection zone';
+
+  @override
+  String get zoneWhole => 'Whole image';
+
+  @override
+  String get zonePart => 'Part of the image';
+
+  @override
+  String get zoneEditTitle => 'Zone to watch';
+
+  @override
+  String get zoneEditHint =>
+      'Drag on the image to draw the area to watch. Motion elsewhere is ignored.';
+
+  @override
+  String get zoneNeedsCamera => 'Start recording to see the image.';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get clipMotion => 'Motion detected';
+
+  @override
+  String get clipShock => 'Shock detected';
+
+  @override
+  String get autoClipsKept =>
+      'Automatic clips: only the latest 50 are kept. Clips saved with the time buttons are never deleted.';
+
+  @override
+  String get bufferLongHint => '1 h at 720p uses about 1.8 GB.';
 }

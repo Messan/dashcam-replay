@@ -207,4 +207,165 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get cannotPlay => 'Impossible de lire cette vidéo';
+
+  @override
+  String watchingStatus(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Surveillance · $count visites',
+      one: 'Surveillance · 1 visite',
+      zero: 'Surveillance · aucune visite',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shockStatus(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Détection de choc active · $count incidents',
+      one: 'Détection de choc active · 1 incident',
+      zero: 'Détection de choc active',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get watching => 'Surveillance';
+
+  @override
+  String get shockWatch => 'Détection de choc';
+
+  @override
+  String get visitInProgress => 'Visite en cours';
+
+  @override
+  String get shockInProgress => 'Choc détecté · enregistrement';
+
+  @override
+  String get motionUnavailable =>
+      'La caméra de ce téléphone ne peut pas détecter les mouvements en enregistrant.';
+
+  @override
+  String get lowStorageDetection =>
+      'Téléphone presque plein : plus de nouveaux clips automatiques.';
+
+  @override
+  String get sectionDetection => 'Détection automatique';
+
+  @override
+  String get detectionTitle => 'Enregistrer un clip automatiquement';
+
+  @override
+  String get detectionOff => 'Désactivée';
+
+  @override
+  String get detectionMotion => 'Quand quelque chose bouge';
+
+  @override
+  String get detectionShock => 'Lors d\'un choc (voiture)';
+
+  @override
+  String get detectionSubtitleOff =>
+      'Seuls les boutons de temps enregistrent des clips.';
+
+  @override
+  String get detectionSubtitleMotion =>
+      'Mode Surveillance : pour des animaux, un jardin… Le téléphone surveille et enregistre chaque visite. Posez-le sur un support, branché.';
+
+  @override
+  String get detectionSubtitleShock =>
+      'En voiture : un choc ou un freinage brusque enregistre 30 s avant et 30 s après.';
+
+  @override
+  String get detectionMotionAndroidOnly =>
+      'La détection de mouvement nécessite l\'appli Android pour l\'instant.';
+
+  @override
+  String get sensitivityTitle => 'Sensibilité';
+
+  @override
+  String get sensitivitySubtitleMotion =>
+      'Plus élevée, elle détecte des visiteurs plus petits ou plus lents, avec plus de fausses alertes (vent, ombres).';
+
+  @override
+  String get sensitivitySubtitleShock =>
+      'Plus élevée, elle détecte des chocs plus légers, mais aussi les nids-de-poule et les dos-d\'âne.';
+
+  @override
+  String get sensitivityLow => 'Faible';
+
+  @override
+  String get sensitivityMedium => 'Moyenne';
+
+  @override
+  String get sensitivityHigh => 'Élevée';
+
+  @override
+  String get beforeTitle => 'Gardé avant la détection';
+
+  @override
+  String get beforeSubtitle =>
+      'Pris dans le tampon : le clip commence avant que le visiteur soit repéré.';
+
+  @override
+  String get afterTitle => 'Gardé après le dernier mouvement';
+
+  @override
+  String get afterSubtitle =>
+      'L\'enregistrement continue tant que ça bouge, puis s\'arrête après ce temps sans mouvement.';
+
+  @override
+  String get maxClipTitle => 'Durée maximale d\'un clip';
+
+  @override
+  String get maxClipSubtitle =>
+      'Une visite plus longue est découpée en plusieurs clips.';
+
+  @override
+  String seconds(int count) {
+    return '$count s';
+  }
+
+  @override
+  String hours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get zoneTitle => 'Zone de détection';
+
+  @override
+  String get zoneWhole => 'Toute l\'image';
+
+  @override
+  String get zonePart => 'Une partie de l\'image';
+
+  @override
+  String get zoneEditTitle => 'Zone à surveiller';
+
+  @override
+  String get zoneEditHint =>
+      'Faites glisser sur l\'image pour dessiner la zone à surveiller. Les mouvements ailleurs sont ignorés.';
+
+  @override
+  String get zoneNeedsCamera => 'Lancez l\'enregistrement pour voir l\'image.';
+
+  @override
+  String get save => 'Enregistrer';
+
+  @override
+  String get clipMotion => 'Mouvement détecté';
+
+  @override
+  String get clipShock => 'Choc détecté';
+
+  @override
+  String get autoClipsKept =>
+      'Clips automatiques : seuls les 50 plus récents sont gardés. Les clips enregistrés avec les boutons de temps ne sont jamais effacés.';
+
+  @override
+  String get bufferLongHint => '1 h en 720p occupe environ 1,8 Go.';
 }

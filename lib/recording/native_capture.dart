@@ -1,8 +1,32 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'segment.dart';
+
+/// One motion analysis from the native recorder (Watch mode), twice per
+/// second.
+class MotionSample {
+  const MotionSample({
+    required this.level,
+    required this.threshold,
+    required this.detected,
+    this.jpeg,
+  });
+
+  /// Share of the watched area that changed (0..1).
+  final double level;
+
+  /// The level above which it counts as motion (depends on sensitivity).
+  final double threshold;
+
+  /// Motion confirmed.
+  final bool detected;
+
+  /// A picture of the moment, sent when motion starts (thumbnail).
+  final Uint8List? jpeg;
+}
 
 /// What Flutter needs to show the native camera preview.
 class NativePreview {
@@ -42,9 +66,13 @@ class NativeStarted {
     required this.audio,
     required this.zoomMin,
     required this.zoomMax,
+    required this.motion,
   });
 
   final NativePreview preview;
+
+  /// True when motion analysis runs (asked for, and the camera accepted).
+  final bool motion;
 
   /// Current screen rotation in degrees.
   final int displayRotation;
@@ -83,7 +111,10 @@ class NativeCapture {
     required String facing,
     required bool audio,
     required int lines,
+    required MotionConfig? motion,
     required void Function(Segment segment) onSegment,
+    required void Function(MotionSample sample) onMotion,
+    required void Function() onMotionUnavailable,
     required void Function(int degrees) onRotation,
     required void Function(String message) onError,
     required void Function() onStoppedOutside,
@@ -103,6 +134,15 @@ class NativeCapture {
           onRotation((event['degrees']! as num).toInt());
         case 'error':
           onError(event['message']! as String);
+        case 'motion':
+          onMotion(MotionSample(
+            level: (event['level']! as num).toDouble(),
+            threshold: (event['threshold']! as num).toDouble(),
+            detected: event['detected']! as bool,
+            jpeg: event['jpeg'] as Uint8List?,
+          ));
+        case 'motionUnavailable':
+          onMotionUnavailable();
         case 'stopped':
           // "Stop recording" tapped in the notification.
           onStoppedOutside();
@@ -116,6 +156,8 @@ class NativeCapture {
         'facing': facing,
         'audio': audio,
         'lines': lines,
+        'motion': motion != null,
+        ...?motion?.toArguments(),
       },
     );
     if (info == null) throw PlatformException(code: 'camera');
@@ -133,7 +175,25 @@ class NativeCapture {
       audio: info['audio']! as bool,
       zoomMin: (info['zoomMin']! as num).toDouble(),
       zoomMax: (info['zoomMax']! as num).toDouble(),
+      motion: info['motion'] as bool? ?? false,
     );
+  }
+
+  /// Changes the motion sensitivity / zone while recording.
+  Future<void> setMotionConfig(MotionConfig config) =>
+      _methods.invokeMethod<void>('motionConfig', config.toArguments());
+
+  /// The text under the recording notification's title (null = default).
+  static Future<void> setNotificationStatus(String? text) =>
+      _methods.invokeMethod<void>('notificationStatus', {'text': text});
+
+  /// Free space where clips are saved, in bytes (null if unknown).
+  static Future<int?> freeSpace() async {
+    try {
+      return await _methods.invokeMethod<int>('freeSpace');
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> setZoom(double value) =>
@@ -150,4 +210,30 @@ class NativeCapture {
     await _subscription?.cancel();
     _subscription = null;
   }
+}
+
+/// Motion analysis settings sent to the native recorder.
+class MotionConfig {
+  const MotionConfig({required this.sensitivity, this.zone});
+
+  /// 0 = low, 1 = medium, 2 = high.
+  final int sensitivity;
+
+  /// Watched area in the upright image (left, top, right, bottom; 0..1),
+  /// or null for the whole image.
+  final List<double>? zone;
+
+  Map<String, Object?> toArguments() => {
+        'sensitivity': sensitivity,
+        'zone': zone,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MotionConfig &&
+      other.sensitivity == sensitivity &&
+      listEquals(other.zone, zone);
+
+  @override
+  int get hashCode => Object.hash(sensitivity, Object.hashAll(zone ?? []));
 }

@@ -6,6 +6,7 @@ import '../clips/clip_store.dart';
 import '../clips/clip_timeline.dart';
 import '../clips/export/clip_export.dart';
 import '../l10n/app_localizations.dart';
+import '../platform/segment_files.dart' show thumbnailImage;
 import 'format.dart';
 import 'replay_screen.dart';
 
@@ -57,6 +58,27 @@ class ClipsScreen extends StatelessWidget {
     );
   }
 
+  /// The thumbnail of the detection, or an icon showing what made the clip.
+  static Widget _leading(Clip clip) {
+    final icon = Icon(switch (clip.trigger) {
+      ClipTrigger.manual => Icons.movie_outlined,
+      ClipTrigger.motion => Icons.pets,
+      ClipTrigger.shock => Icons.car_crash_outlined,
+    });
+    final thumbnail = clip.thumbnail;
+    if (thumbnail == null) return icon;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image(
+        image: thumbnailImage(thumbnail),
+        width: 64,
+        height: 48,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => icon,
+      ),
+    );
+  }
+
   static String _two(int n) => n.toString().padLeft(2, '0');
 
   static String _title(Clip clip) {
@@ -88,11 +110,22 @@ class ClipsScreen extends StatelessWidget {
                     child: Text(l.noClips, textAlign: TextAlign.center),
                   ),
                 ),
+              if (store.autoClipCount > 0)
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  subtitle: Text(l.autoClipsKept),
+                ),
               for (final clip in clips)
                 ListTile(
-                  leading: const Icon(Icons.movie_outlined),
+                  leading: _leading(clip),
                   title: Text(_title(clip)),
-                  subtitle: Text(formatRewind(clip.duration)),
+                  subtitle: Text(switch (clip.trigger) {
+                    ClipTrigger.manual => formatRewind(clip.duration),
+                    ClipTrigger.motion =>
+                      '${formatRewind(clip.duration)} · ${l.clipMotion}',
+                    ClipTrigger.shock =>
+                      '${formatRewind(clip.duration)} · ${l.clipShock}',
+                  }),
                   onTap: () => _play(context, clip),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,

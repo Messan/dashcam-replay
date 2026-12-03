@@ -67,6 +67,9 @@ class MainActivity : FlutterActivity() {
                     val facing = call.argument<String>("facing") ?: "back"
                     val audio = call.argument<Boolean>("audio") ?: false
                     val lines = call.argument<Number>("lines")?.toInt() ?: 720
+                    val motion = call.argument<Boolean>("motion") ?: false
+                    val sensitivity = call.argument<Number>("sensitivity")?.toInt() ?: 1
+                    val zone = zoneArgument(call.argument<List<Number>>("zone"))
                     val wanted = mutableListOf(Manifest.permission.CAMERA)
                     if (audio) wanted += Manifest.permission.RECORD_AUDIO
                     // Android 13+: needed to show the "recording" notification.
@@ -92,6 +95,9 @@ class MainActivity : FlutterActivity() {
                             facing,
                             withAudio,
                             lines,
+                            motion,
+                            sensitivity,
+                            zone,
                             onReady = { info ->
                                 // Keep recording when the app leaves the screen.
                                 RecorderService.start(app, withAudio)
@@ -100,6 +106,26 @@ class MainActivity : FlutterActivity() {
                             onError = { message -> result.error("camera", message, null) },
                         )
                     }
+                }
+
+                "motionConfig" -> {
+                    Recording.recorder?.setMotionConfig(
+                        call.argument<Number>("sensitivity")?.toInt() ?: 1,
+                        zoneArgument(call.argument<List<Number>>("zone")),
+                    )
+                    result.success(null)
+                }
+
+                "notificationStatus" -> {
+                    // Text under the notification title ("Watching · 3 visits"),
+                    // in the app's language; null = the default text.
+                    RecorderService.setStatus(app, call.argument<String>("text"))
+                    result.success(null)
+                }
+
+                "freeSpace" -> {
+                    // Free bytes where clips are stored (the app's own folder).
+                    result.success(app.filesDir.usableSpace)
                 }
 
                 "zoom" -> {
@@ -146,6 +172,10 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    /** [left, top, right, bottom] from Dart, or null for the whole image. */
+    private fun zoneArgument(values: List<Number>?): FloatArray? =
+        values?.takeIf { it.size == 4 }?.map { it.toFloat() }?.toFloatArray()
 
     /**
      * Asks for the permissions not granted yet (the system dialog), then

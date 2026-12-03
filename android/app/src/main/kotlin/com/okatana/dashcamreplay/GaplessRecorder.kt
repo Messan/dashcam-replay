@@ -2,6 +2,7 @@ package com.okatana.dashcamreplay
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.os.Build
@@ -13,6 +14,7 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.display.DisplayManager
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.ImageReader
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -56,6 +58,12 @@ import kotlin.math.abs
  * their time, so that each one lands in the same file as the images
  * filmed at that moment (no sound lost or doubled at a switch).
  *
+ * Optional motion detection (Watch mode): a third output, a tiny image
+ * stream ([ImageReader], about 320×180), is analysed twice per second by
+ * [MotionDetector]; the results go to Flutter as "motion" events. If the
+ * phone can't send the camera to three outputs at once, recording goes on
+ * without it and Flutter is told ("motionUnavailable").
+ *
  * In the background, Flutter releases the preview's surface (nothing is
  * drawn): the camera then feeds only the encoder, and the preview is
  * plugged back in when the app returns. Recording never stops.
@@ -96,6 +104,12 @@ class GaplessRecorder(
     private var zoom = 1f
     private var activeArray: Rect? = null
     private var request: CaptureRequest.Builder? = null
+
+    // Motion detection (Watch mode); null when off.
+    private var motionReader: ImageReader? = null
+    private var motionThread: HandlerThread? = null
+    private val detector = MotionDetector()
+    private var lastAnalysisMs = 0L
 
     @Volatile private var stopped = false
     private var ready = false
@@ -146,6 +160,12 @@ class GaplessRecorder(
         withAudio: Boolean,
         /** 720 or 1080: height of the (landscape) video. */
         lines: Int,
+        /** Analyse the image for motion (Watch mode). */
+        motion: Boolean,
+        /** Motion sensitivity, 0 (low) to 2 (high). */
+        sensitivity: Int,
+        /** Watched area (left, top, right, bottom, 0..1, upright), or null. */
+        zone: FloatArray?,
         onReady: (Map<String, Any?>) -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -230,6 +250,12 @@ class GaplessRecorder(
 
             val audio = withAudio && startAudio()
 
+            if (motion) {
+                detector.sensitivity = sensitivity
+                detector.zone = zone
+                startMotion(map.getOutputSizes(ImageFormat.YUV_420_888))
+            }
+
             // Preview: a texture Flutter can draw (the `Texture` widget).
             val p = textures.createSurfaceProducer()
             p.setSize(size.width, size.height)
@@ -249,6 +275,7 @@ class GaplessRecorder(
                 "audio" to audio,
                 "zoomMin" to zoomMin.toDouble(),
                 "zoomMax" to zoomMax.toDouble(),
+                "motion" to (motionReader != null),
             )
 
             lastRotation = displayRotation()
@@ -293,7 +320,7 @@ class GaplessRecorder(
     @Suppress("DEPRECATION") // The newer SessionConfiguration API needs Android 9+.
     private fun openSession(device: CameraDevice, onConfigured: () -> Unit = {}) {
         val input = encoderSurface ?: return
-        val targets = listOfNotNull(previewSurface, input)
+        val targets = listOfNotNull(previewSurface, input, motionReader?.surface)
         device.createCaptureSession(
             targets,
             object : CameraCaptureSession.StateCallback() {
@@ -313,6 +340,14 @@ class GaplessRecorder(
                 }
 
                 override fun onConfigureFailed(s: CameraCaptureSession) {
+                    if (motionReader != null) {
+                        // Too many outputs for this phone: record without
+                        // motion detection rather than not at all.
+                        stopMotion()
+                        send(mapOf("type" to "motionUnavailable"))
+                        openSession(device, onConfigured)
+                        return
+                    }
                     report("Could not configure the camera.")
                 }
             },
@@ -358,6 +393,7 @@ class GaplessRecorder(
     fun setZoom(value: Float) {
         handler.post {
             zoom = value.coerceIn(zoomMin, zoomMax)
+            detector.reset() // the scene changed
             val builder = request ?: return@post
             val s = session ?: return@post
             try {
@@ -381,6 +417,85 @@ class GaplessRecorder(
             val top = area.top + (area.height() - h) / 2
             builder.set(CaptureRequest.SCALER_CROP_REGION, Rect(left, top, left + w, top + h))
         }
+    }
+
+    /** Changes the motion settings while recording. */
+    fun setMotionConfig(sensitivity: Int, zone: FloatArray?) {
+        detector.sensitivity = sensitivity
+        if (!zone.contentEqualsNullable(detector.zone)) {
+            detector.zone = zone
+            detector.reset()
+        }
+    }
+
+    private fun FloatArray?.contentEqualsNullable(other: FloatArray?) =
+        if (this == null || other == null) this === other else contentEquals(other)
+
+    /** Creates the small image stream analysed for motion. */
+    private fun startMotion(sizes: Array<Size>) {
+        // The smallest size at least 320 wide, 16:9 like the video if possible.
+        val big = sizes.filter { it.width >= 320 }
+        val size = big.filter { it.width * 9 == it.height * 16 }
+            .minByOrNull { it.width * it.height }
+            ?: big.minByOrNull { it.width * it.height }
+            ?: sizes.minByOrNull { it.width * it.height }
+            ?: return
+        val t = HandlerThread("MotionDetector").apply { start() }
+        motionThread = t
+        val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 2)
+        reader.setOnImageAvailableListener(motionListener, Handler(t.looper))
+        motionReader = reader
+        detector.reset()
+        Log.i(TAG, "motion detection on ${size.width}x${size.height}")
+    }
+
+    private fun stopMotion() {
+        motionReader?.close()
+        motionReader = null
+        motionThread?.quitSafely()
+        motionThread = null
+    }
+
+    /** Every camera image arrives here; 2 per second are analysed. */
+    private val motionListener = ImageReader.OnImageAvailableListener { reader ->
+        val image = try {
+            reader.acquireLatestImage()
+        } catch (_: Exception) {
+            null
+        } ?: return@OnImageAvailableListener
+        try {
+            val now = SystemClock.elapsedRealtime()
+            if (stopped || now - lastAnalysisMs < ANALYSIS_INTERVAL_MS) return@OnImageAvailableListener
+            lastAnalysisMs = now
+            val rotation = videoRotation()
+            val result = detector.analyse(image, rotation, frontFacing)
+            val jpeg = if (result.started) MotionDetector.thumbnail(image, rotation) else null
+            send(mapOf(
+                "type" to "motion",
+                "level" to result.level.toDouble(),
+                "threshold" to result.threshold.toDouble(),
+                "detected" to result.detected,
+                "jpeg" to jpeg,
+            ))
+        } catch (e: Exception) {
+            Log.w(TAG, "motion analysis failed", e)
+        } finally {
+            image.close()
+        }
+    }
+
+    /**
+     * Degrees to turn the camera image clockwise to see it upright. A front
+     * camera faces the other way, so the phone's rotation counts the other
+     * way round.
+     */
+    private fun videoRotation(): Int {
+        val r = if (frontFacing) {
+            sensorOrientation + displayRotation()
+        } else {
+            sensorOrientation - displayRotation() + 360
+        }
+        return r % 360
     }
 
     /** Opens the microphone and its AAC encoder; false if impossible. */
@@ -600,15 +715,8 @@ class GaplessRecorder(
         // Unique names, also across restarts of the recorder.
         val f = File(outputDir, "seg_${runId}_${counter++}.mp4")
         val m = MediaMuxer(f.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        // Tells players how to rotate the video to show it upright. A front
-        // camera faces the other way, so the phone's rotation counts the
-        // other way round.
-        val rotation = if (frontFacing) {
-            sensorOrientation + displayRotation()
-        } else {
-            sensorOrientation - displayRotation() + 360
-        }
-        m.setOrientationHint(rotation % 360)
+        // Tells players how to rotate the video to show it upright.
+        m.setOrientationHint(videoRotation())
         track = m.addTrack(format ?: throw IllegalStateException("Encoder format unknown."))
         audioTrack = audioFormat?.let { m.addTrack(it) } ?: -1
         m.start()
@@ -662,6 +770,7 @@ class GaplessRecorder(
             try { encoder?.stop() } catch (_: Exception) {}
             try { encoder?.release() } catch (_: Exception) {}
             encoderSurface?.release()
+            stopMotion()
             session = null
             camera = null
             encoder = null
@@ -743,5 +852,8 @@ class GaplessRecorder(
         /** True once old segment files were deleted, for this app process. */
         var cleanedUp = false
         const val TAG = "GaplessRecorder"
+
+        /** Motion analysis: 2 images per second. */
+        const val ANALYSIS_INTERVAL_MS = 500L
     }
 }

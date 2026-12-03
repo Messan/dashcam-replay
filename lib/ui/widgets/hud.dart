@@ -236,3 +236,62 @@ class ZoomButtons extends StatelessWidget {
     );
   }
 }
+
+/// Watch mode: how much of the image changes right now. The tick marks the
+/// detection threshold; past it, the bar turns red.
+class MotionMeter extends StatelessWidget {
+  const MotionMeter({super.key, required this.level, required this.threshold});
+
+  /// Share of the watched area that changed (0..1).
+  final double level;
+
+  /// The level that counts as motion.
+  final double threshold;
+
+  @override
+  Widget build(BuildContext context) {
+    // The threshold sits at a third of the bar, so small changes show.
+    final scale = threshold * 3;
+    final fill = scale <= 0 ? 0.0 : (level / scale).clamp(0.0, 1.0);
+    final over = level >= threshold;
+    return SizedBox(
+      width: 48,
+      height: 8,
+      child: CustomPaint(
+        painter: _MeterPainter(fill: fill, over: over),
+      ),
+    );
+  }
+}
+
+class _MeterPainter extends CustomPainter {
+  _MeterPainter({required this.fill, required this.over});
+
+  final double fill;
+  final bool over;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Radius.circular(size.height / 2);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, r),
+      Paint()..color = Colors.white24,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+          Rect.fromLTWH(0, 0, size.width * fill, size.height), r),
+      Paint()..color = over ? const Color(0xFFE5383B) : const Color(0xFF2BB673),
+    );
+    final x = size.width / 3;
+    canvas.drawLine(
+      Offset(x, 0),
+      Offset(x, size.height),
+      Paint()
+        ..color = Colors.white
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MeterPainter old) => old.fill != fill || old.over != over;
+}

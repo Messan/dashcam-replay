@@ -25,6 +25,8 @@ void main() {
       (tester) async {
     await _pumpSettings(tester, const Locale('fr'));
     expect(find.text('Réglages'), findsOneWidget);
+    expect(find.text('Quand quelque chose bouge'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Enregistrer le son'), 300);
     expect(find.text('Enregistrer le son'), findsOneWidget);
   });
 
@@ -32,6 +34,8 @@ void main() {
       (tester) async {
     await _pumpSettings(tester, const Locale('en'));
     expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('When something moves'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Record sound'), 300);
     expect(find.text('Record sound'), findsOneWidget);
   });
 
@@ -41,5 +45,7 @@ void main() {
     // A few spot checks; gen-l10n warns at build time about missing keys.
     expect(fr.settings, isNot(en.settings));
     expect(fr.taglineStart, startsWith('Une coupe ratée'));
+    expect(fr.watchingStatus(3), 'Surveillance · 3 visites');
+    expect(en.watchingStatus(1), 'Watching · 1 visit');
   });
 }

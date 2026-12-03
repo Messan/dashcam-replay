@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'clips/clip_store.dart';
 import 'config.dart';
+import 'detection/detection_controller.dart';
+import 'detection/event_recorder.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/segment_files.dart';
 import 'recording/ring_buffer.dart';
@@ -51,6 +53,16 @@ class _DashcamAppState extends State<DashcamApp> {
     segmentLength: AppConfig.segmentLength,
   )..load();
 
+  // Automatic clips around detections (motion in the image, shocks).
+  late final EventRecorder _events =
+      EventRecorder(clips: _clips, timeline: _buffer);
+
+  late final DetectionController _detection = DetectionController(
+    settings: widget.settings,
+    recorder: _recorder,
+    events: _events,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -78,6 +90,9 @@ class _DashcamAppState extends State<DashcamApp> {
   @override
   void dispose() {
     widget.settings.removeListener(_applySettings);
+    _events.flush(DateTime.now());
+    _detection.dispose();
+    _events.dispose();
     _recorder.stop();
     _clips.dispose();
     _buffer.clear();
@@ -118,6 +133,7 @@ class _DashcamAppState extends State<DashcamApp> {
           buffer: _buffer,
           clips: _clips,
           settings: widget.settings,
+          detection: _detection,
         ),
       ),
     );

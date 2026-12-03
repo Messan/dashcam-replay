@@ -62,6 +62,19 @@ class CoverNativePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final (image, ratio) = uprightNativePreview(preview, displayRotation);
+    return _cover(ratio, image);
+  }
+}
+
+/// The native preview turned upright, and its width / height ratio as
+/// shown. Used full screen ([CoverNativePreview]) and whole, without
+/// cropping, to draw the detection zone.
+(Widget, double) uprightNativePreview(
+  NativePreview preview,
+  int displayRotation,
+) {
+  {
     var w = preview.width.toDouble();
     var h = preview.height.toDouble();
     final sensor = preview.sensorOrientation;
@@ -89,7 +102,7 @@ class CoverNativePreview extends StatelessWidget {
     if (mirror) {
       image = Transform.flip(flipX: true, child: image);
     }
-    return _cover(ratio, image);
+    return (image, ratio);
   }
 }
 
