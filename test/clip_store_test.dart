@@ -1,6 +1,8 @@
 // Unit tests for clip saving, with a fake in-memory storage.
 // Run with: flutter test
 
+import 'dart:typed_data';
+
 import 'package:dashcam_replay/clips/clip.dart';
 import 'package:dashcam_replay/clips/clip_storage.dart';
 import 'package:dashcam_replay/clips/clip_store.dart';
@@ -25,6 +27,10 @@ class FakeStorage implements ClipStorage {
 
   @override
   Future<List<Segment>> keepSegments(String id, List<Segment> s) async => s;
+
+  @override
+  Future<String> saveThumbnail(String id, Uint8List jpeg) async =>
+      '$id/thumb.jpg';
 
   @override
   Future<void> saveIndex(Clip clip) async => saved.add(clip);
@@ -88,6 +94,58 @@ void main() {
     buffer.add(seg(4));
     final clip = await future;
     expect(clip!.segments.first.path, 'seg_0');
+  });
+
+  test('saveRange keeps the trigger and the thumbnail', () async {
+    for (var i = 0; i < 3; i++) {
+      buffer.add(seg(i));
+    }
+    final clip = await store.saveRange(
+      t0.add(const Duration(seconds: 2)),
+      t0.add(const Duration(seconds: 12)),
+      trigger: ClipTrigger.motion,
+      thumbnail: Uint8List.fromList([1, 2, 3]),
+      now: t0.add(const Duration(seconds: 15)),
+    );
+    expect(clip!.trigger, ClipTrigger.motion);
+    expect(clip.id, startsWith('motion_'));
+    expect(clip.thumbnail, '${clip.id}/thumb.jpg');
+    expect(clip.segments.map((s) => s.path), ['seg_0', 'seg_1', 'seg_2']);
+  });
+
+  test('only the newest automatic clips are kept', () async {
+    store = ClipStore(
+      buffer: buffer,
+      storage: storage,
+      segmentLength: const Duration(seconds: 5),
+      maxAutoClips: 2,
+    );
+    buffer.add(seg(0));
+    final manual = await store.saveLast(const Duration(seconds: 1),
+        now: t0.add(const Duration(seconds: 1)));
+    final auto = <Clip>[];
+    for (var i = 1; i <= 3; i++) {
+      auto.add((await store.saveRange(
+        t0,
+        t0.add(Duration(seconds: i + 1)),
+        trigger: ClipTrigger.motion,
+        now: t0.add(const Duration(seconds: 5)),
+      ))!);
+    }
+    expect(store.autoClipCount, 2);
+    expect(storage.deleted, [auto.first]); // the oldest automatic one
+    expect(store.clips, contains(manual)); // manual clips are never pruned
+  });
+
+  test('clips saved before 0.5.0 (no trigger) read as manual', () {
+    final clip = Clip.fromJson({
+      'id': 'clip_1',
+      'from': 0,
+      'to': 1000,
+      'segments': <Object>[],
+    });
+    expect(clip.trigger, ClipTrigger.manual);
+    expect(clip.thumbnail, isNull);
   });
 
   test('delete removes the clip from the list and storage', () async {

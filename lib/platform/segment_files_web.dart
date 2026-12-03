@@ -1,3 +1,7 @@
+import 'dart:js_interop';
+import 'dart:typed_data';
+
+import 'package:flutter/painting.dart';
 import 'package:video_player/video_player.dart';
 import 'package:web/web.dart' as web;
 
@@ -21,6 +25,9 @@ Future<void> deleteSegmentFile(String path) async {
   web.URL.revokeObjectURL(path);
 }
 
+/// A clip's thumbnail (a `blob:` URL), for an `Image` widget.
+ImageProvider thumbnailImage(String path) => NetworkImage(path);
+
 /// WebM files produced by the browser's recorder have no seek index, so
 /// seeking inside them is unreliable. In the browser, replay therefore
 /// starts at the beginning of the segment containing the requested time
@@ -41,6 +48,15 @@ class _MemoryClipStorage implements ClipStorage {
   }
 
   @override
+  Future<String> saveThumbnail(String clipId, Uint8List jpeg) async {
+    final blob = web.Blob(
+      [jpeg.toJS].toJS,
+      web.BlobPropertyBag(type: 'image/jpeg'),
+    );
+    return web.URL.createObjectURL(blob);
+  }
+
+  @override
   Future<void> saveIndex(Clip clip) async {}
 
   @override
@@ -52,5 +68,7 @@ class _MemoryClipStorage implements ClipStorage {
       _pinned.remove(s.path);
       web.URL.revokeObjectURL(s.path);
     }
+    final thumbnail = clip.thumbnail;
+    if (thumbnail != null) web.URL.revokeObjectURL(thumbnail);
   }
 }

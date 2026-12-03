@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../recording/segment.dart';
 import 'clip.dart';
 
@@ -10,6 +12,10 @@ abstract class ClipStorage {
   /// Makes [segments] safe from the ring buffer (copy on phone, pin in
   /// browser) and returns the segments to use from now on.
   Future<List<Segment>> keepSegments(String clipId, List<Segment> segments);
+
+  /// Stores a JPEG [jpeg] as the clip's thumbnail; returns its path (or
+  /// `blob:` URL), to put in [Clip.thumbnail].
+  Future<String> saveThumbnail(String clipId, Uint8List jpeg);
 
   Future<void> saveIndex(Clip clip);
 

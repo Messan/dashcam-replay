@@ -1,5 +1,19 @@
 import '../recording/segment.dart';
 
+/// What made a clip: a time button, or an automatic detection.
+enum ClipTrigger {
+  /// The user tapped a time button (15s, 30s, 1m, 1m50).
+  manual,
+
+  /// Something moved in the image (Watch mode: animals, garden…).
+  motion,
+
+  /// The phone felt a shock or a hard brake (car).
+  shock;
+
+  bool get automatic => this != manual;
+}
+
 /// A saved piece of the buffer ("the last 30 seconds at 14:31").
 ///
 /// A clip is made of whole segments, so it may contain a few seconds more
@@ -11,12 +25,20 @@ class Clip {
     required this.from,
     required this.to,
     required this.segments,
+    this.trigger = ClipTrigger.manual,
+    this.thumbnail,
   });
 
   final String id;
   final DateTime from;
   final DateTime to;
   final List<Segment> segments;
+
+  final ClipTrigger trigger;
+
+  /// A small picture of the moment of the detection (motion clips), as a
+  /// file path (phone) or a `blob:` URL (browser). Null when there is none.
+  final String? thumbnail;
 
   Duration get duration => to.difference(from);
 
@@ -26,6 +48,9 @@ class Clip {
         'id': id,
         'from': from.millisecondsSinceEpoch,
         'to': to.millisecondsSinceEpoch,
+        'trigger': trigger.name,
+        if (thumbnail != null)
+          'thumbnail': mapPath == null ? thumbnail : mapPath(thumbnail!),
         'segments': [
           for (final s in segments)
             {
@@ -46,6 +71,16 @@ class Clip {
       id: json['id'] as String,
       from: time(json['from']),
       to: time(json['to']),
+      // Clips saved before 0.5.0 have no trigger: they were manual.
+      trigger: ClipTrigger.values.firstWhere(
+        (t) => t.name == json['trigger'],
+        orElse: () => ClipTrigger.manual,
+      ),
+      thumbnail: switch (json['thumbnail']) {
+        final String stored =>
+          resolvePath == null ? stored : resolvePath(stored),
+        _ => null,
+      },
       segments: [
         for (final s in (json['segments'] as List).cast<Map<String, Object?>>())
           Segment(

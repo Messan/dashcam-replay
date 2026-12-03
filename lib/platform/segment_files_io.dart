@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/painting.dart';
 
 import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
@@ -21,6 +24,9 @@ Future<void> deleteSegmentFile(String path) async {
     // Already gone: nothing to do.
   }
 }
+
+/// A clip's thumbnail, for an `Image` widget.
+ImageProvider thumbnailImage(String path) => FileImage(File(path));
 
 /// MP4 files support accurate seeking inside a segment.
 const bool canSeekWithinSegment = true;
@@ -57,6 +63,15 @@ class _FileClipStorage implements ClipStorage {
       kept.add(Segment(path: dest, start: s.start, duration: s.duration));
     }
     return kept;
+  }
+
+  @override
+  Future<String> saveThumbnail(String clipId, Uint8List jpeg) async {
+    final dir = await _dirFor(clipId);
+    await dir.create(recursive: true);
+    final file = File('${dir.path}${Platform.pathSeparator}thumb.jpg');
+    await file.writeAsBytes(jpeg);
+    return file.path;
   }
 
   @override

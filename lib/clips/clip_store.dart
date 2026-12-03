@@ -17,11 +17,16 @@ class ClipStore extends ChangeNotifier {
     required this.buffer,
     required this.storage,
     required this.segmentLength,
+    this.maxAutoClips = 50,
   });
 
   final RingBuffer buffer;
   final ClipStorage storage;
   final Duration segmentLength;
+
+  /// Automatic clips (detections) kept; beyond, the oldest ones are
+  /// deleted. Clips saved with a time button are never deleted.
+  final int maxAutoClips;
 
   final List<Clip> _clips = [];
   final List<_Request> _pending = [];
@@ -48,12 +53,33 @@ class ClipStore extends ChangeNotifier {
   /// nothing could be saved) once the footage is available.
   Future<Clip?> saveLast(Duration back, {DateTime? now}) {
     final to = now ?? DateTime.now();
-    final request = _Request(from: to.subtract(back), to: to);
+    return saveRange(to.subtract(back), to, now: now);
+  }
+
+  /// Save the video from [from] to [to] (used by automatic detection).
+  /// Waits until the buffer has footage up to [to].
+  Future<Clip?> saveRange(
+    DateTime from,
+    DateTime to, {
+    ClipTrigger trigger = ClipTrigger.manual,
+    Uint8List? thumbnail,
+    DateTime? now,
+  }) {
+    final request = _Request(
+      from: from,
+      to: to,
+      trigger: trigger,
+      thumbnail: thumbnail,
+    );
     if (_pending.isEmpty) buffer.addListener(_check);
     _pending.add(request);
     buffer.hold(); // Don't let the needed segments be deleted meanwhile.
     // Safety net: if recording stops, save whatever exists after a while.
-    request.timeout = Timer(segmentLength * 3, () => _finish(request));
+    final untilTo = to.difference(now ?? DateTime.now());
+    request.timeout = Timer(
+      (untilTo.isNegative ? Duration.zero : untilTo) + segmentLength * 3,
+      () => _finish(request),
+    );
     notifyListeners();
     _check();
     return request.done.future;
@@ -88,11 +114,24 @@ class ClipStore extends ChangeNotifier {
     Clip? clip;
     try {
       if (parts.isNotEmpty) {
-        final id = 'clip_${r.to.millisecondsSinceEpoch}';
+        final prefix = r.trigger.automatic ? r.trigger.name : 'clip';
+        final id = '${prefix}_${r.to.millisecondsSinceEpoch}';
         final List<Segment> kept = await storage.keepSegments(id, parts);
-        clip = Clip(id: id, from: r.from, to: r.to, segments: kept);
+        final jpeg = r.thumbnail;
+        clip = Clip(
+          id: id,
+          from: r.from,
+          to: r.to,
+          segments: kept,
+          trigger: r.trigger,
+          thumbnail:
+              jpeg == null ? null : await storage.saveThumbnail(id, jpeg),
+        );
         await storage.saveIndex(clip);
-        _clips.insert(0, clip);
+        _clips
+          ..add(clip)
+          ..sort((a, b) => b.to.compareTo(a.to)); // newest first
+        if (clip.trigger.automatic) await _pruneAutoClips();
       }
     } catch (_) {
       clip = null;
@@ -105,6 +144,25 @@ class ClipStore extends ChangeNotifier {
     r.done.complete(clip);
   }
 
+  /// Deletes the oldest automatic clips beyond [maxAutoClips].
+  Future<void> _pruneAutoClips() async {
+    final auto = [
+      for (final c in _clips)
+        if (c.trigger.automatic) c,
+    ]; // newest first
+    for (final old in auto.skip(maxAutoClips)) {
+      _clips.remove(old);
+      try {
+        await storage.delete(old);
+      } catch (_) {
+        // Already gone.
+      }
+    }
+  }
+
+  /// Number of saved automatic clips.
+  int get autoClipCount => _clips.where((c) => c.trigger.automatic).length;
+
   @override
   void dispose() {
     for (final r in _pending) {
@@ -116,10 +174,17 @@ class ClipStore extends ChangeNotifier {
 }
 
 class _Request {
-  _Request({required this.from, required this.to});
+  _Request({
+    required this.from,
+    required this.to,
+    required this.trigger,
+    required this.thumbnail,
+  });
 
   final DateTime from;
   final DateTime to;
+  final ClipTrigger trigger;
+  final Uint8List? thumbnail;
   final Completer<Clip?> done = Completer<Clip?>();
   Timer? timeout;
   bool started = false;
