@@ -240,10 +240,19 @@ class ZoomButtons extends StatelessWidget {
 /// Watch mode: how much of the image changes right now. The tick marks the
 /// detection threshold; past it, the bar turns red.
 class MotionMeter extends StatelessWidget {
-  const MotionMeter({super.key, required this.level, required this.threshold});
+  const MotionMeter({
+    super.key,
+    required this.level,
+    required this.threshold,
+    double? raw,
+  }) : raw = raw ?? level;
 
   /// Share of the watched area that changed (0..1).
   final double level;
+
+  /// Same without the wind filter: drawn as a faint bar behind, so the
+  /// user sees what the filter ignores.
+  final double raw;
 
   /// The level that counts as motion.
   final double threshold;
@@ -252,22 +261,28 @@ class MotionMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     // The threshold sits at a third of the bar, so small changes show.
     final scale = threshold * 3;
-    final fill = scale <= 0 ? 0.0 : (level / scale).clamp(0.0, 1.0);
+    double part(double v) => scale <= 0 ? 0.0 : (v / scale).clamp(0.0, 1.0);
+    final fill = part(level);
     final over = level >= threshold;
     return SizedBox(
       width: 48,
       height: 8,
       child: CustomPaint(
-        painter: _MeterPainter(fill: fill, over: over),
+        painter: _MeterPainter(fill: fill, rawFill: part(raw), over: over),
       ),
     );
   }
 }
 
 class _MeterPainter extends CustomPainter {
-  _MeterPainter({required this.fill, required this.over});
+  _MeterPainter({
+    required this.fill,
+    required this.rawFill,
+    required this.over,
+  });
 
   final double fill;
+  final double rawFill;
   final bool over;
 
   @override
@@ -277,6 +292,13 @@ class _MeterPainter extends CustomPainter {
       RRect.fromRectAndRadius(Offset.zero & size, r),
       Paint()..color = Colors.white24,
     );
+    if (rawFill > fill) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(0, 0, size.width * rawFill, size.height), r),
+        Paint()..color = Colors.white38,
+      );
+    }
     canvas.drawRRect(
       RRect.fromRectAndRadius(
           Rect.fromLTWH(0, 0, size.width * fill, size.height), r),
@@ -293,5 +315,6 @@ class _MeterPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MeterPainter old) => old.fill != fill || old.over != over;
+  bool shouldRepaint(_MeterPainter old) =>
+      old.fill != fill || old.rawFill != rawFill || old.over != over;
 }

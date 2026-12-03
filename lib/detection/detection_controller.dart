@@ -11,6 +11,7 @@ import '../l10n/app_localizations.dart';
 import '../recording/native_capture.dart';
 import '../recording/segment_recorder.dart';
 import '../settings/app_settings.dart';
+import 'detection_log.dart';
 import 'event_recorder.dart';
 
 /// Connects the detectors to the [EventRecorder], following the settings.
@@ -33,8 +34,10 @@ class DetectionController extends ChangeNotifier {
     required this.settings,
     required this.recorder,
     required this.events,
+    DetectionLog? log,
     Future<int?> Function()? freeSpace,
-  }) : _freeSpace = freeSpace ?? NativeCapture.freeSpace {
+  })  : log = log ?? DetectionLog(),
+        _freeSpace = freeSpace ?? NativeCapture.freeSpace {
     settings.addListener(_apply);
     recorder.addListener(_apply);
     events.addListener(_onEvents);
@@ -46,7 +49,12 @@ class DetectionController extends ChangeNotifier {
   final AppSettings settings;
   final SegmentRecorder recorder;
   final EventRecorder events;
+
+  /// What was detected and ignored, to tune the settings.
+  final DetectionLog log;
   final Future<int?> Function() _freeSpace;
+  bool _wasActive = false;
+  bool _wasLowStorage = false;
 
   /// Below this free space, no new automatic clip is started.
   static const minFreeBytes = 500 * 1024 * 1024;
@@ -103,6 +111,7 @@ class DetectionController extends ChangeNotifier {
         t.cancel();
         _countdown = null;
         _armed = true;
+        log.watchStarted(DateTime.now(), settings);
         _updateStatus();
       }
       notifyListeners();
@@ -120,6 +129,7 @@ class DetectionController extends ChangeNotifier {
     _countdownTimer?.cancel();
     _countdownTimer = null;
     _countdown = null;
+    if (_armed) log.watchStopped(DateTime.now());
     _armed = false;
   }
 
@@ -188,14 +198,29 @@ class DetectionController extends ChangeNotifier {
 
   void _onMotion(MotionSample sample) {
     _lastMotion = sample;
-    if (sample.detected && mode == DetectionMode.motion) {
-      events.activity(
-        DateTime.now(),
-        trigger: ClipTrigger.motion,
-        timing: _motionTiming,
-        thumbnail: sample.jpeg,
-        hasRoom: _hasRoom,
-      );
+    if (mode == DetectionMode.motion) {
+      final now = DateTime.now();
+      final wasActive = events.active;
+      if (sample.detected) {
+        events.activity(
+          now,
+          trigger: ClipTrigger.motion,
+          timing: _motionTiming,
+          thumbnail: sample.jpeg,
+          hasRoom: _hasRoom,
+        );
+      }
+      if (!wasActive && events.active) {
+        log.eventStarted(
+          now,
+          shock: false,
+          level: sample.level,
+          raw: sample.raw,
+          threshold: sample.threshold,
+        );
+      } else {
+        log.sample(now, sample, visit: events.active);
+      }
     }
     notifyListeners();
   }
@@ -203,16 +228,22 @@ class DetectionController extends ChangeNotifier {
   void _onAcceleration(UserAccelerometerEvent e) {
     final g = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z) / 9.81;
     _lastShock = g;
-    if (g >= shockThresholds[settings.sensitivity]! &&
-        mode == DetectionMode.shock) {
+    final threshold = shockThresholds[settings.sensitivity]!;
+    if (g >= threshold && mode == DetectionMode.shock) {
       final starting = !events.active;
+      final now = DateTime.now();
       events.activity(
-        DateTime.now(),
+        now,
         trigger: ClipTrigger.shock,
         timing: _shockTiming,
         hasRoom: _hasRoom,
       );
-      if (starting && events.active) HapticFeedback.heavyImpact();
+      if (starting && events.active) {
+        HapticFeedback.heavyImpact();
+        log.eventStarted(now, shock: true, level: g, threshold: threshold);
+      } else {
+        log.shockLevel(g);
+      }
     }
   }
 
@@ -220,17 +251,27 @@ class DetectionController extends ChangeNotifier {
   void simulate() {
     if (mode == DetectionMode.off) return;
     final shock = settings.detection == DetectionMode.shock;
+    final now = DateTime.now();
+    final starting = !events.active;
     events.activity(
-      DateTime.now(),
+      now,
       trigger: shock ? ClipTrigger.shock : ClipTrigger.motion,
       timing: shock ? _shockTiming : _motionTiming,
       hasRoom: _hasRoom,
     );
+    if (starting && events.active) {
+      final threshold = shock
+          ? shockThresholds[settings.sensitivity]!
+          : _lastMotion?.threshold ?? 0;
+      log.eventStarted(now,
+          shock: shock, level: threshold, threshold: threshold);
+    }
   }
 
   void _tick() {
     final now = DateTime.now();
     events.tick(now);
+    log.tick(now);
     if (mode != DetectionMode.off &&
         now.difference(_lastSpaceCheck) > const Duration(minutes: 1)) {
       _lastSpaceCheck = now;
@@ -248,6 +289,11 @@ class DetectionController extends ChangeNotifier {
   }
 
   void _onEvents() {
+    final now = DateTime.now();
+    if (_wasActive && !events.active) log.eventEnded(now);
+    _wasActive = events.active;
+    if (!_wasLowStorage && events.lowStorage) log.phoneFull(now);
+    _wasLowStorage = events.lowStorage;
     _updateStatus();
     notifyListeners();
   }

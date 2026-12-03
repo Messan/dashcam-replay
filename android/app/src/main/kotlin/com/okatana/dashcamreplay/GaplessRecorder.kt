@@ -166,6 +166,8 @@ class GaplessRecorder(
         sensitivity: Int,
         /** Watched area (left, top, right, bottom, 0..1, upright), or null. */
         zone: FloatArray?,
+        /** Wind filter for motion detection. */
+        ignoreWind: Boolean,
         onReady: (Map<String, Any?>) -> Unit,
         onError: (String) -> Unit,
     ) {
@@ -253,6 +255,7 @@ class GaplessRecorder(
             if (motion) {
                 detector.sensitivity = sensitivity
                 detector.zone = zone
+                detector.ignoreWind = ignoreWind
                 startMotion(map.getOutputSizes(ImageFormat.YUV_420_888))
             }
 
@@ -420,8 +423,9 @@ class GaplessRecorder(
     }
 
     /** Changes the motion settings while recording. */
-    fun setMotionConfig(sensitivity: Int, zone: FloatArray?) {
+    fun setMotionConfig(sensitivity: Int, zone: FloatArray?, ignoreWind: Boolean) {
         detector.sensitivity = sensitivity
+        detector.ignoreWind = ignoreWind
         if (!zone.contentEqualsNullable(detector.zone)) {
             detector.zone = zone
             detector.reset()
@@ -473,6 +477,8 @@ class GaplessRecorder(
             send(mapOf(
                 "type" to "motion",
                 "level" to result.level.toDouble(),
+                "raw" to result.raw.toDouble(),
+                "lighting" to result.lighting,
                 "threshold" to result.threshold.toDouble(),
                 "detected" to result.detected,
                 "jpeg" to jpeg,

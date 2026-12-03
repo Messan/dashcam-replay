@@ -4,21 +4,31 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../build_info.dart';
+import '../detection/detection_log.dart';
 import '../l10n/app_localizations.dart';
 import '../recording/segment_recorder.dart';
 import '../settings/app_settings.dart';
 import 'app_colors.dart';
+import 'detection_log_screen.dart';
 import 'widgets/okatana_mark.dart';
 import 'zone_screen.dart';
 
 /// Settings: time buttons, detection, recording, display, about.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.settings, this.recorder});
+  const SettingsScreen({
+    super.key,
+    required this.settings,
+    this.recorder,
+    this.log,
+  });
 
   final AppSettings settings;
 
   /// Needed to draw the detection zone on the live image.
   final SegmentRecorder? recorder;
+
+  /// The detection log (opened from the Detection section).
+  final DetectionLog? log;
 
   @override
   Widget build(BuildContext context) {
@@ -312,7 +322,26 @@ extension on SettingsScreen {
                     ),
                   ),
         ),
+        SwitchListTile(
+          secondary: const Icon(Icons.air),
+          title: Text(l.windTitle),
+          subtitle: Text(l.windSubtitle),
+          value: settings.ignoreWind,
+          onChanged: settings.setIgnoreWind,
+        ),
       ],
+      if (mode != DetectionMode.off && log != null)
+        ListTile(
+          leading: const Icon(Icons.list_alt),
+          title: Text(l.detectionLogTitle),
+          subtitle: Text(l.detectionLogSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => DetectionLogScreen(log: log!),
+            ),
+          ),
+        ),
     ];
   }
 }

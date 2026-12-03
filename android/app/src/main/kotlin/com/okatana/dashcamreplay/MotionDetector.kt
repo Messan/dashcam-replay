@@ -28,6 +28,19 @@ import kotlin.math.abs
  * scene. When most of the image
  * changes at once (a cloud, a light turned on), it is a lighting change,
  * not a visitor: the reference is reset.
+ *
+ * Wind filter ([ignoreWind], on by default): leaves and grass moving in
+ * the wind change many cells, but differently from an animal.
+ *  - They *flicker*: a cell changes, comes back, changes again… An animal
+ *    walking in changes a cell once and stays. Cells that flicker often
+ *    (a score that rises at each flip and slowly fades) are ignored.
+ *  - They are *scattered*: small spots all over the image. An animal is
+ *    one blob. So only the biggest group of touching changed cells counts
+ *    (diagonals included). Wider gaps were tried on paper: with wind
+ *    changing 10–15 % of the grass cells at once, spots 2 cells apart
+ *    already join into one big group.
+ * The level without the filter is still measured ([Result.raw]): the
+ * detection log shows what the filter ignored.
  */
 class MotionDetector {
     /** 0 = low, 1 = medium, 2 = high. */
@@ -39,13 +52,22 @@ class MotionDetector {
      */
     @Volatile var zone: FloatArray? = null
 
+    /** Ignore flickering and scattered changes (wind in leaves, grass). */
+    @Volatile var ignoreWind = true
+
     private var reference: FloatArray? = null
     private var inARow = 0
     private var detected = false
+    private var wasChanged = BooleanArray(W * H)
+    private val flicker = FloatArray(W * H)
 
     class Result(
-        /** Share of the watched area that changed (0..1). */
+        /** Share of the watched area that changed (0..1), after the wind filter. */
         val level: Float,
+        /** Same, without the wind filter (all changed cells). */
+        val raw: Float,
+        /** The reference was reset because most of the image changed (light). */
+        val lighting: Boolean,
         /** The level above which it counts as motion. */
         val threshold: Float,
         /** Motion confirmed (2 analyses in a row). */
@@ -58,8 +80,14 @@ class MotionDetector {
      * Analyses one camera image. [rotation]: degrees to turn the camera
      * image clockwise to see it upright; [mirrored]: front camera.
      */
-    fun analyse(image: Image, rotation: Int, mirrored: Boolean): Result {
-        val grid = grid(image)
+    fun analyse(image: Image, rotation: Int, mirrored: Boolean): Result =
+        analyseGrid(grid(image), rotation, mirrored)
+
+    /**
+     * Same, from the brightness grid ([W]×[H] cells, 0..255). Separate so
+     * unit tests can feed it made-up scenes (wind, a tortoise).
+     */
+    fun analyseGrid(grid: FloatArray, rotation: Int, mirrored: Boolean): Result {
         val mask = mask(rotation, mirrored)
         val pixelThreshold = PIXEL_THRESHOLDS[sensitivity.coerceIn(0, 2)]
         val areaThreshold = AREA_THRESHOLDS[sensitivity.coerceIn(0, 2)]
@@ -67,7 +95,7 @@ class MotionDetector {
         val ref = reference
         if (ref == null) {
             reference = grid
-            return Result(0f, areaThreshold, false, false)
+            return Result(0f, 0f, false, areaThreshold, false, false)
         }
         var watched = 0
         var changed = 0
@@ -79,14 +107,32 @@ class MotionDetector {
             }
             if (mask == null || mask[i]) watched++
         }
-        val level = if (watched == 0) 0f else changed.toFloat() / watched
+        val raw = if (watched == 0) 0f else changed.toFloat() / watched
 
-        if (level > LIGHTING_CHANGE) {
+        if (raw > LIGHTING_CHANGE) {
             // Most of the image changed at once: light, not a visitor.
             reference = grid
             inARow = 0
             detected = false
-            return Result(level, areaThreshold, false, false)
+            wasChanged = BooleanArray(W * H)
+            return Result(raw, raw, true, areaThreshold, false, false)
+        }
+
+        // Flicker score of each cell: +1 at each flip, fades by 2 % per
+        // analysis (see FLICKER_LIMIT).
+        for (i in grid.indices) {
+            flicker[i] *= FLICKER_FADE
+            if (isChanged[i] != wasChanged[i]) flicker[i] += 1f
+        }
+        wasChanged = isChanged
+
+        val level = if (!ignoreWind || watched == 0) {
+            raw
+        } else {
+            val counted = BooleanArray(grid.size) {
+                isChanged[it] && (mask == null || mask[it]) && flicker[it] < FLICKER_LIMIT
+            }
+            biggestGroup(counted).toFloat() / watched
         }
 
         // Follow slow changes of the scene.
@@ -98,7 +144,7 @@ class MotionDetector {
         inARow = if (level >= areaThreshold) inARow + 1 else 0
         val was = detected
         detected = inARow >= 2
-        return Result(level, areaThreshold, detected, detected && !was)
+        return Result(level, raw, false, areaThreshold, detected, detected && !was)
     }
 
     /** Forget the reference (camera restarted, zoom changed…). */
@@ -106,6 +152,46 @@ class MotionDetector {
         reference = null
         inARow = 0
         detected = false
+        wasChanged = BooleanArray(W * H)
+        flicker.fill(0f)
+    }
+
+    /**
+     * Size (in cells) of the biggest group of [cells], cells up to [GAP]
+     * apart counting as neighbours.
+     */
+    private fun biggestGroup(cells: BooleanArray): Int {
+        val seen = BooleanArray(cells.size)
+        val stack = IntArray(cells.size)
+        var best = 0
+        for (start in cells.indices) {
+            if (!cells[start] || seen[start]) continue
+            var size = 0
+            var top = 0
+            stack[top++] = start
+            seen[start] = true
+            while (top > 0) {
+                val i = stack[--top]
+                size++
+                val cx = i % W
+                val cy = i / W
+                for (dy in -GAP..GAP) {
+                    val y = cy + dy
+                    if (y < 0 || y >= H) continue
+                    for (dx in -GAP..GAP) {
+                        val x = cx + dx
+                        if (x < 0 || x >= W) continue
+                        val j = y * W + x
+                        if (cells[j] && !seen[j]) {
+                            seen[j] = true
+                            stack[top++] = j
+                        }
+                    }
+                }
+            }
+            if (size > best) best = size
+        }
+        return best
     }
 
     /** Average brightness of each cell, from the image's Y (luminance) plane. */
@@ -169,6 +255,19 @@ class MotionDetector {
 
         /** Above this share, it's a lighting change. */
         private const val LIGHTING_CHANGE = 0.5f
+
+        /**
+         * Wind filter: the flicker score fades by 2 % per analysis, and a
+         * cell is ignored above [FLICKER_LIMIT]. A cell flipping every n
+         * analyses settles around 50 / n: a flip every 6 s (12 analyses)
+         * or faster is ignored. An animal walking in and out flips a cell
+         * twice (score ≤ 2): never ignored.
+         */
+        private const val FLICKER_FADE = 0.98f
+        private const val FLICKER_LIMIT = 4f
+
+        /** Wind filter: cells this far apart are in the same group (1 = touching). */
+        private const val GAP = 1
 
         private const val FAST_BLEND = 0.1f
         /** 0.2 % per analysis (2/s): a still visitor fades in ~5 minutes. */

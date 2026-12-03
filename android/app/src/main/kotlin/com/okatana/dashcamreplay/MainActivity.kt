@@ -70,6 +70,7 @@ class MainActivity : FlutterActivity() {
                     val motion = call.argument<Boolean>("motion") ?: false
                     val sensitivity = call.argument<Number>("sensitivity")?.toInt() ?: 1
                     val zone = zoneArgument(call.argument<List<Number>>("zone"))
+                    val ignoreWind = call.argument<Boolean>("ignoreWind") ?: true
                     val wanted = mutableListOf(Manifest.permission.CAMERA)
                     if (audio) wanted += Manifest.permission.RECORD_AUDIO
                     // Android 13+: needed to show the "recording" notification.
@@ -98,6 +99,7 @@ class MainActivity : FlutterActivity() {
                             motion,
                             sensitivity,
                             zone,
+                            ignoreWind,
                             onReady = { info ->
                                 // Keep recording when the app leaves the screen.
                                 RecorderService.start(app, withAudio)
@@ -112,6 +114,7 @@ class MainActivity : FlutterActivity() {
                     Recording.recorder?.setMotionConfig(
                         call.argument<Number>("sensitivity")?.toInt() ?: 1,
                         zoneArgument(call.argument<List<Number>>("zone")),
+                        call.argument<Boolean>("ignoreWind") ?: true,
                     )
                     result.success(null)
                 }

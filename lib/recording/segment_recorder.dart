@@ -66,6 +66,7 @@ class SegmentRecorder extends ChangeNotifier {
   MotionConfig get _motionConfig => MotionConfig(
         sensitivity: settings.sensitivity.index,
         zone: settings.zone,
+        ignoreWind: settings.ignoreWind,
       );
   MotionConfig? _startedMotionConfig;
 

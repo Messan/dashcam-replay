@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'clips/clip_store.dart';
 import 'config.dart';
 import 'detection/detection_controller.dart';
+import 'detection/detection_log.dart';
 import 'detection/event_recorder.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/segment_files.dart';
@@ -20,15 +21,19 @@ Future<void> main() async {
   // Needed before using plugins (here: settings storage) in main().
   WidgetsFlutterBinding.ensureInitialized();
   final settings = await AppSettings.load();
-  runApp(DashcamApp(settings: settings));
+  final log = await DetectionLog.load();
+  runApp(DashcamApp(settings: settings, log: log));
 }
 
 /// The root widget. It creates the long-lived objects of the app (ring
 /// buffer, recorder, clip store) and hands them to the live screen.
 class DashcamApp extends StatefulWidget {
-  const DashcamApp({super.key, required this.settings});
+  const DashcamApp({super.key, required this.settings, this.log});
 
   final AppSettings settings;
+
+  /// The detection log (loaded from storage in [main]).
+  final DetectionLog? log;
 
   @override
   State<DashcamApp> createState() => _DashcamAppState();
@@ -61,6 +66,7 @@ class _DashcamAppState extends State<DashcamApp> {
     settings: widget.settings,
     recorder: _recorder,
     events: _events,
+    log: widget.log,
   );
 
   @override

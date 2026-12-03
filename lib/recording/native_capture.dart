@@ -12,11 +12,20 @@ class MotionSample {
     required this.level,
     required this.threshold,
     required this.detected,
+    double? raw,
+    this.lighting = false,
     this.jpeg,
-  });
+  }) : raw = raw ?? level;
 
-  /// Share of the watched area that changed (0..1).
+  /// Share of the watched area that changed (0..1), after the wind filter.
   final double level;
+
+  /// Same, without the wind filter: all changed cells. Higher than [level]
+  /// when the filter ignored flickering or scattered changes.
+  final double raw;
+
+  /// Most of the image changed at once (light): the reference was reset.
+  final bool lighting;
 
   /// The level above which it counts as motion (depends on sensitivity).
   final double threshold;
@@ -139,6 +148,8 @@ class NativeCapture {
             level: (event['level']! as num).toDouble(),
             threshold: (event['threshold']! as num).toDouble(),
             detected: event['detected']! as bool,
+            raw: (event['raw'] as num?)?.toDouble(),
+            lighting: event['lighting'] as bool? ?? false,
             jpeg: event['jpeg'] as Uint8List?,
           ));
         case 'motionUnavailable':
@@ -214,7 +225,11 @@ class NativeCapture {
 
 /// Motion analysis settings sent to the native recorder.
 class MotionConfig {
-  const MotionConfig({required this.sensitivity, this.zone});
+  const MotionConfig({
+    required this.sensitivity,
+    this.zone,
+    this.ignoreWind = true,
+  });
 
   /// 0 = low, 1 = medium, 2 = high.
   final int sensitivity;
@@ -223,17 +238,23 @@ class MotionConfig {
   /// or null for the whole image.
   final List<double>? zone;
 
+  /// Ignore flickering and scattered changes (wind in leaves, grass).
+  final bool ignoreWind;
+
   Map<String, Object?> toArguments() => {
         'sensitivity': sensitivity,
         'zone': zone,
+        'ignoreWind': ignoreWind,
       };
 
   @override
   bool operator ==(Object other) =>
       other is MotionConfig &&
       other.sensitivity == sensitivity &&
+      other.ignoreWind == ignoreWind &&
       listEquals(other.zone, zone);
 
   @override
-  int get hashCode => Object.hash(sensitivity, Object.hashAll(zone ?? []));
+  int get hashCode =>
+      Object.hash(sensitivity, ignoreWind, Object.hashAll(zone ?? []));
 }

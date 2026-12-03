@@ -386,4 +386,90 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get notificationNotWatching =>
       'Prête · touchez Lancer la surveillance dans l\'appli';
+
+  @override
+  String get windTitle => 'Ignorer le vent';
+
+  @override
+  String get windSubtitle =>
+      'Les feuilles et l\'herbe qui frémissent, et les petits mouvements dispersés, ne comptent pas. Un animal forme une seule tache qui bouge.';
+
+  @override
+  String get detectionLogTitle => 'Journal de détection';
+
+  @override
+  String get detectionLogSubtitle =>
+      'Ce qui a déclenché chaque clip, et ce qui a été ignoré : utile pour ajuster les réglages.';
+
+  @override
+  String get detectionLogEmpty =>
+      'Rien pour l\'instant. Une fois la surveillance démarrée, les visites et les mouvements ignorés s\'affichent ici.';
+
+  @override
+  String get logWatchStarted => 'Surveillance démarrée';
+
+  @override
+  String get logWatchStopped => 'Surveillance arrêtée';
+
+  @override
+  String logVisit(String duration) {
+    return 'Visite · a bougé pendant $duration';
+  }
+
+  @override
+  String get logShock => 'Choc';
+
+  @override
+  String logWind(int count) {
+    return 'Ignoré : vent ($count×)';
+  }
+
+  @override
+  String logNearMiss(int count) {
+    return 'Petit mouvement, sous le seuil ($count×)';
+  }
+
+  @override
+  String logLighting(int count) {
+    return 'Changement de lumière ignoré ($count×)';
+  }
+
+  @override
+  String get logPhoneFull => 'Non enregistré : téléphone presque plein';
+
+  @override
+  String logPeak(String peak, String threshold) {
+    return 'Pic $peak · seuil $threshold';
+  }
+
+  @override
+  String logPeakRaw(String peak, String raw, String threshold) {
+    return 'Pic $peak ($raw sans le filtre vent) · seuil $threshold';
+  }
+
+  @override
+  String logSettings(String sensitivity, String wind, String zone) {
+    return 'Sensibilité : $sensitivity · filtre vent : $wind · zone : $zone';
+  }
+
+  @override
+  String get logOn => 'activé';
+
+  @override
+  String get logOff => 'désactivé';
+
+  @override
+  String get logCopy => 'Copier le journal';
+
+  @override
+  String get logCopied => 'Journal copié : collez-le dans un message.';
+
+  @override
+  String get logClear => 'Effacer le journal';
+
+  @override
+  String get logClearQuestion => 'Effacer le journal de détection ?';
+
+  @override
+  String get clear => 'Effacer';
 }

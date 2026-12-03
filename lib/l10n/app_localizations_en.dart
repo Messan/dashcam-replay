@@ -382,4 +382,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationNotWatching => 'Ready · tap Start watching in the app';
+
+  @override
+  String get windTitle => 'Ignore wind';
+
+  @override
+  String get windSubtitle =>
+      'Leaves and grass that flicker, and small scattered movements, don\'t count. An animal is one moving blob.';
+
+  @override
+  String get detectionLogTitle => 'Detection log';
+
+  @override
+  String get detectionLogSubtitle =>
+      'What triggered each clip, and what was ignored: useful to adjust the settings.';
+
+  @override
+  String get detectionLogEmpty =>
+      'Nothing yet. Once watching has started, visits and the movements that were ignored show up here.';
+
+  @override
+  String get logWatchStarted => 'Watching started';
+
+  @override
+  String get logWatchStopped => 'Watching stopped';
+
+  @override
+  String logVisit(String duration) {
+    return 'Visit · moved for $duration';
+  }
+
+  @override
+  String get logShock => 'Shock';
+
+  @override
+  String logWind(int count) {
+    return 'Ignored as wind ($count×)';
+  }
+
+  @override
+  String logNearMiss(int count) {
+    return 'Small movement, below the threshold ($count×)';
+  }
+
+  @override
+  String logLighting(int count) {
+    return 'Light change ignored ($count×)';
+  }
+
+  @override
+  String get logPhoneFull => 'Not saved: phone almost full';
+
+  @override
+  String logPeak(String peak, String threshold) {
+    return 'Peak $peak · threshold $threshold';
+  }
+
+  @override
+  String logPeakRaw(String peak, String raw, String threshold) {
+    return 'Peak $peak ($raw without the wind filter) · threshold $threshold';
+  }
+
+  @override
+  String logSettings(String sensitivity, String wind, String zone) {
+    return 'Sensitivity: $sensitivity · wind filter: $wind · zone: $zone';
+  }
+
+  @override
+  String get logOn => 'on';
+
+  @override
+  String get logOff => 'off';
+
+  @override
+  String get logCopy => 'Copy the log';
+
+  @override
+  String get logCopied => 'Log copied: paste it in a message.';
+
+  @override
+  String get logClear => 'Clear the log';
+
+  @override
+  String get logClearQuestion => 'Clear the detection log?';
+
+  @override
+  String get clear => 'Clear';
 }

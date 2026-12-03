@@ -90,6 +90,7 @@ class AppSettings extends ChangeNotifier {
   static const _kAfterSeconds = 'afterSeconds';
   static const _kMaxClipMinutes = 'maxClipMinutes';
   static const _kZone = 'detectionZone';
+  static const _kIgnoreWind = 'ignoreWind';
 
   /// The buffer lengths offered (minutes). The browser keeps the video in
   /// memory, so it stops at 10 minutes; phones store it as files.
@@ -128,6 +129,7 @@ class AppSettings extends ChangeNotifier {
   int _afterSeconds = 120;
   int _maxClipMinutes = 10;
   List<double>? _zone;
+  bool _ignoreWind = true;
 
   TimeButtonAction get timeButtonAction => _timeButtonAction;
 
@@ -174,6 +176,10 @@ class AppSettings extends ChangeNotifier {
   /// Null: the whole image.
   List<double>? get zone => _zone;
 
+  /// Watch mode: ignore leaves and grass moving in the wind (flickering,
+  /// scattered changes). On by default.
+  bool get ignoreWind => _ignoreWind;
+
   static Future<AppSettings> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -212,7 +218,8 @@ class AppSettings extends ChangeNotifier {
         .._beforeSeconds = choice(_kBeforeSeconds, beforeChoices, 30)
         .._afterSeconds = choice(_kAfterSeconds, afterChoices, 120)
         .._maxClipMinutes = choice(_kMaxClipMinutes, maxClipChoices, 10)
-        .._zone = _parseZone(prefs.getString(_kZone));
+        .._zone = _parseZone(prefs.getString(_kZone))
+        .._ignoreWind = prefs.getBool(_kIgnoreWind) ?? true;
     } catch (_) {
       // Storage unavailable (e.g. private browsing): use defaults.
       return AppSettings._(null);
@@ -301,6 +308,12 @@ class AppSettings extends ChangeNotifier {
     _maxClipMinutes = value;
     notifyListeners();
     await _prefs?.setInt(_kMaxClipMinutes, value);
+  }
+
+  Future<void> setIgnoreWind(bool value) async {
+    _ignoreWind = value;
+    notifyListeners();
+    await _prefs?.setBool(_kIgnoreWind, value);
   }
 
   /// [value]: left, top, right, bottom (0..1), or null for the whole image.

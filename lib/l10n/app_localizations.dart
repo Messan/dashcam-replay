@@ -727,6 +727,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ready · tap Start watching in the app'**
   String get notificationNotWatching;
+
+  /// No description provided for @windTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignore wind'**
+  String get windTitle;
+
+  /// No description provided for @windSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaves and grass that flicker, and small scattered movements, don\'t count. An animal is one moving blob.'**
+  String get windSubtitle;
+
+  /// No description provided for @detectionLogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Detection log'**
+  String get detectionLogTitle;
+
+  /// No description provided for @detectionLogSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What triggered each clip, and what was ignored: useful to adjust the settings.'**
+  String get detectionLogSubtitle;
+
+  /// No description provided for @detectionLogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing yet. Once watching has started, visits and the movements that were ignored show up here.'**
+  String get detectionLogEmpty;
+
+  /// No description provided for @logWatchStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching started'**
+  String get logWatchStarted;
+
+  /// No description provided for @logWatchStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching stopped'**
+  String get logWatchStopped;
+
+  /// Detection log line: a visit; duration like 1:35
+  ///
+  /// In en, this message translates to:
+  /// **'Visit · moved for {duration}'**
+  String logVisit(String duration);
+
+  /// No description provided for @logShock.
+  ///
+  /// In en, this message translates to:
+  /// **'Shock'**
+  String get logShock;
+
+  /// No description provided for @logWind.
+  ///
+  /// In en, this message translates to:
+  /// **'Ignored as wind ({count}×)'**
+  String logWind(int count);
+
+  /// No description provided for @logNearMiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Small movement, below the threshold ({count}×)'**
+  String logNearMiss(int count);
+
+  /// No description provided for @logLighting.
+  ///
+  /// In en, this message translates to:
+  /// **'Light change ignored ({count}×)'**
+  String logLighting(int count);
+
+  /// No description provided for @logPhoneFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Not saved: phone almost full'**
+  String get logPhoneFull;
+
+  /// Peak level of a detection and the threshold, e.g. 3.2 % / 1 %, or 2.4 g
+  ///
+  /// In en, this message translates to:
+  /// **'Peak {peak} · threshold {threshold}'**
+  String logPeak(String peak, String threshold);
+
+  /// No description provided for @logPeakRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak {peak} ({raw} without the wind filter) · threshold {threshold}'**
+  String logPeakRaw(String peak, String raw, String threshold);
+
+  /// No description provided for @logSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensitivity: {sensitivity} · wind filter: {wind} · zone: {zone}'**
+  String logSettings(String sensitivity, String wind, String zone);
+
+  /// No description provided for @logOn.
+  ///
+  /// In en, this message translates to:
+  /// **'on'**
+  String get logOn;
+
+  /// No description provided for @logOff.
+  ///
+  /// In en, this message translates to:
+  /// **'off'**
+  String get logOff;
+
+  /// No description provided for @logCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the log'**
+  String get logCopy;
+
+  /// No description provided for @logCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Log copied: paste it in a message.'**
+  String get logCopied;
+
+  /// No description provided for @logClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the log'**
+  String get logClear;
+
+  /// No description provided for @logClearQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the detection log?'**
+  String get logClearQuestion;
+
+  /// No description provided for @clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
 }
 
 class _AppLocalizationsDelegate

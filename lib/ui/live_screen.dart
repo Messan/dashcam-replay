@@ -154,6 +154,7 @@ class _LiveScreenState extends State<LiveScreen> {
         builder: (_) => SettingsScreen(
           settings: widget.settings,
           recorder: widget.recorder,
+          log: widget.detection.log,
         ),
       ),
     );
@@ -184,7 +185,11 @@ class _LiveScreenState extends State<LiveScreen> {
               Flexible(child: Text(text)),
               if (meter && motion != null) ...[
                 const SizedBox(width: 8),
-                MotionMeter(level: motion.level, threshold: motion.threshold),
+                MotionMeter(
+                  level: motion.level,
+                  threshold: motion.threshold,
+                  raw: motion.raw,
+                ),
               ],
             ],
           ),

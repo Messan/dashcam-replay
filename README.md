@@ -46,6 +46,10 @@ Phase 3: everyday use.
 - A **Start watching** button (with a 10 s countdown) so the phone can be positioned without false visits; **Stop watching** to move it again
 - Watch mode has its own settings, suited to slow animals: buffer 5 min, 30 s kept before, 2 min after the last motion, clips up to 10 min; a still visitor takes ~5 min to blend into the scene
 
+0.5.2: fewer false visits, and numbers to tune with.
+- **Ignore wind** (on by default): cells that keep flickering (leaves, grass) are ignored, and only one moving blob counts, not scattered spots
+- **Detection log** (Settings): each visit with how long it moved and how strong it was, plus what was ignored (wind, small movements, light changes), grouped per minute; **Copy** to send it in a message
+
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md): how the app works, for maintainers (diagrams, recipes for new features)

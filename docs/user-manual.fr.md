@@ -147,6 +147,7 @@ Chaque visite devient un clip toute seule :
 | Gardé après le dernier mouvement | 2 min (30 s, 1 min, 5 min) | L'enregistrement continue tant que ça bouge ; une pause reste dans le même clip |
 | Durée maximale d'un clip | 10 min (5, 20 min) | Une visite plus longue est découpée en plusieurs clips |
 | Zone de détection | Toute l'image | Seuls les mouvements dans le rectangle comptent |
+| Ignorer le vent | Activé | Les feuilles et l'herbe qui frémissent, et les petits mouvements dispersés, ne comptent pas : un animal forme une seule tache qui bouge |
 | Durée de la mémoire | 5 min | Le mode Surveillance a sa propre durée de mémoire, distincte de celle de la voiture : chaque mode garde la sienne |
 
 Les valeurs par défaut conviennent aux animaux lents comme les tortues :
@@ -172,6 +173,34 @@ Bon à savoir :
 - Certains téléphones anciens ne peuvent pas analyser l'image en
   enregistrant : un message le signale, et l'enregistrement continue
   normalement.
+- Sur la jauge, une barre pâle derrière la barre colorée correspond aux
+  mouvements que le filtre vent ignore.
+
+#### Ajuster les réglages avec le journal de détection
+
+Réglages → Détection automatique → **Journal de détection** liste ce qui
+s'est passé, du plus récent au plus ancien :
+
+| Ligne | Ce qu'elle vous dit |
+|---|---|
+| Surveillance démarrée | les réglages utilisés |
+| Visite · a bougé pendant 0:45 | un clip a été enregistré ; *Pic 3,2 % · seuil 1 %* indique avec quelle netteté il a été vu |
+| Ignoré : vent (23×) | dans cette minute, des mouvements que le filtre vent n'a pas comptés |
+| Petit mouvement, sous le seuil (4×) | quelque chose a bougé, mais trop peu pour compter |
+| Changement de lumière ignoré | un nuage ou une lampe a changé toute l'image |
+
+Comment le lire :
+- **Un visiteur a été manqué** (vous l'avez vu, pas de clip) : regardez les
+  lignes à cette heure-là. *Petit mouvement* avec un pic proche du seuil →
+  passez la sensibilité sur **Élevée**. *Ignoré : vent* alors qu'il n'y
+  avait pas de vent → désactivez **Ignorer le vent**.
+- **Trop de clips vides** : si leur *pic* est juste au-dessus du seuil,
+  passez la sensibilité sur **Faible**, ou dessinez une **zone de
+  détection** à l'écart des plantes qui bougent.
+
+Le bouton **Copier** (en haut à droite) copie tout le journal en texte :
+collez-le dans un message à la personne qui vous aide à régler l'appli. Le
+journal garde les 300 dernières lignes ; l'icône corbeille l'efface.
 
 ### Détection de choc (voiture)
 

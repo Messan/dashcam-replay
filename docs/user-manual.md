@@ -138,6 +138,7 @@ Each visit becomes a clip by itself:
 | Kept after the last motion | 2 min (30 s, 1 min, 5 min) | Recording goes on while it moves; a pause stays in the same clip |
 | Maximum clip length | 10 min (5, 20 min) | A longer visit is split into several clips |
 | Detection zone | Whole image | Only motion inside the rectangle counts |
+| Ignore wind | On | Leaves and grass that flicker, and small scattered movements, don't count: an animal is one moving blob |
 | Buffer length | 5 min | Watch mode has its own buffer length, separate from the car one: each mode remembers its own |
 
 The defaults suit slow animals like tortoises: they arrive slowly and stop
@@ -159,6 +160,34 @@ Good to know:
 - Phones see poorly at night without light.
 - Some older phones can't analyse the image while recording: a message
   says so, and recording continues normally.
+- On the meter, a faint bar behind the coloured one is movement the wind
+  filter ignores.
+
+#### Adjusting the settings with the detection log
+
+Settings → Automatic detection → **Detection log** lists what happened,
+newest first:
+
+| Line | What it tells you |
+|---|---|
+| Watching started | the settings in use |
+| Visit · moved for 0:45 | a clip was saved; *Peak 3.2 % · threshold 1 %* says how clearly it was seen |
+| Ignored as wind (23×) | in that minute, movement that the wind filter didn't count |
+| Small movement, below the threshold (4×) | something moved, but too little to count |
+| Light change ignored | a cloud or a lamp changed the whole image |
+
+How to read it:
+- **A visitor was missed** (you saw it, no clip): look at the lines at
+  that time. *Small movement* with a peak close to the threshold → set the
+  sensitivity to **High**. *Ignored as wind* while there was no wind →
+  turn **Ignore wind** off.
+- **Too many empty clips**: if their *peak* is just above the threshold,
+  set the sensitivity to **Low**, or draw a **detection zone** away from
+  the moving plants.
+
+The **Copy** button (top right) copies the whole log as text: paste it in
+a message to whoever helps you set up the app. The log keeps the last 300
+lines; the bin icon clears it.
 
 ### Shock detection (car)
 

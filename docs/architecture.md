@@ -5,7 +5,7 @@ It explains **what each part does, why it was built that way, and how the
 parts talk to each other**. Flutter concepts are explained the first time
 they appear, so a developer new to Flutter can follow.
 
-Version described: 0.5.1.
+Version described: 0.5.2.
 
 ---
 
@@ -925,6 +925,33 @@ encoder. No AI, just arithmetic:
    (`videoRotation()`), mirrored for the front camera.
 7. When motion starts, the frame is converted to a small upright **JPEG**
    (≤ 320 px wide): the clip's thumbnail.
+8. **Wind filter** (`ignoreWind`, setting "Ignore wind", on by default).
+   Leaves and grass change many cells, but not like an animal:
+   - they **flicker**: each cell has a score, +1 each time it flips
+     between changed and unchanged, fading 2 % per analysis. A cell
+     flipping every n analyses settles near 50 / n; above **4** (a flip
+     every ~6 s or faster) the cell is ignored. An animal walking in and
+     out flips a cell twice: never ignored. The scores build up while the
+     user positions the phone, before "Start watching";
+   - they are **scattered**: only the **biggest group of touching changed
+     cells** (diagonals included) counts as the level. Wider gaps were
+     rejected: with wind changing 10–15 % of the grass at once, spots 2
+     cells apart already join into one big group.
+
+   The level without the filter is sent too (`raw`): the live meter draws
+   it as a faint bar behind, and the detection log reports what was
+   ignored. Unit tests on made-up scenes (wind, a swaying bush, a slow
+   tortoise): `android/app/src/test/.../MotionDetectorTest.kt`, run with
+   `cd android && ./gradlew :app:testDebugUnitTest` (needs Android
+   Studio's JDK 17: `JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"`).
+
+```text
+ changed cells          flicker filter          biggest group
+ . x . . x . .          . x . . . . .           . . . . . . .
+ . . x x x . x   --->   . . x x x . .   --->    . . x x x . .   level = 7 cells
+ x . x x x x .          . . x x x x .           . . x x x x .
+ (wind + tortoise)      (leaves removed)        (lone spots removed)
+```
 
 If the camera refuses three outputs (`onConfigureFailed`), the session is
 reopened **without** the analysis stream and Dart gets
@@ -952,15 +979,41 @@ timings (before 30 s, after 2 min, max 10 min) are only used by Watch mode.
 | Live screen | "Not watching yet" + meter and a big **Start watching** button; countdown + Cancel; then "Watching" + meter and **Stop watching**; "Visit in progress" (red) during an event; long press on the Watching pill simulates a detection |
 | Notification (Android) | "Watching · 3 visits" / "Shock detection on · 1 incident", set from Dart in the app's language (`notificationStatus`), even with the screen off |
 | Clip list | thumbnail (motion) or icon, "· Motion detected" / "· Shock detected"; only the newest **50** automatic clips are kept (`ClipStore.maxAutoClips`), manual clips never deleted |
-| Settings | mode, sensitivity, before / after / max length, zone (`ZoneScreen`: the whole camera image, drag a rectangle) |
+| Settings | mode, sensitivity, before / after / max length, zone (`ZoneScreen`: the whole camera image, drag a rectangle), Ignore wind, Detection log |
+
+### 21.3c The detection log
+
+`DetectionLog` (`lib/detection/detection_log.dart`) records what happened,
+to tune the settings with real numbers rather than "it missed one":
+
+| Line | When |
+|---|---|
+| Watching started / stopped | with the settings in use (sensitivity, wind filter, zone) |
+| Visit | first detection, how long it moved, peak level (and peak without the wind filter), threshold |
+| Shock | peak in g, threshold |
+| Ignored as wind | the raw level crossed the threshold, the filtered one didn't |
+| Small movement | level ≥ half the threshold, not a detection |
+| Light change | the reference was reset |
+| Not saved: phone almost full | free space below 500 MB |
+
+Ignored movements happen many times per minute, so they are **grouped**:
+one line per kind and per minute, with a count and the peak. Like
+`EventRecorder`, time is passed in, so `test/detection_log_test.dart`
+replays an afternoon in a few lines. The last 300 lines are kept in
+`shared_preferences`. `DetectionController` feeds it (motion samples,
+event start/end, shocks, low storage). Settings → Detection log shows it
+newest first; **Copy** puts it in the clipboard as text, for a tester to
+paste in a message.
 
 ### 21.4 Files
 
 | File | Role |
 |---|---|
 | `lib/detection/event_recorder.dart` | events → clips (before, extend, after, cut) |
-| `lib/detection/detection_controller.dart` | wires detectors, settings, free space, notification |
-| `android/.../MotionDetector.kt` | brightness grid, reference, zone, thumbnail |
+| `lib/detection/detection_controller.dart` | wires detectors, settings, free space, notification, log |
+| `lib/detection/detection_log.dart` | the detection log (grouping, storage) |
+| `lib/ui/detection_log_screen.dart` | showing and copying the log |
+| `android/.../MotionDetector.kt` | brightness grid, reference, zone, wind filter, thumbnail |
 | `android/.../GaplessRecorder.kt` | the `ImageReader` output, `setMotionConfig` |
 | `lib/ui/zone_screen.dart` | drawing the zone |
 | `lib/clips/clip.dart` | `ClipTrigger`, `thumbnail` (saved in `clip.json`) |

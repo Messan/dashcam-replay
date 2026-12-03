@@ -62,3 +62,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Unit tests of the motion detector (android/app/src/test), run on the
+    // computer: cd android && ./gradlew :app:testDebugUnitTest
+    testImplementation("junit:junit:4.13.2")
+}
