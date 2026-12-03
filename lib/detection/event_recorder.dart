@@ -38,7 +38,7 @@ class EventRecorder extends ChangeNotifier {
 
   _Event? _event;
   DateTime? _lastSavedTo;
-  int _events = 0;
+  final Map<ClipTrigger, int> _counts = {};
   bool _lowStorage = false;
 
   /// True while an event (a "visit") is being recorded.
@@ -50,8 +50,9 @@ class EventRecorder extends ChangeNotifier {
   /// When the current event was detected.
   DateTime? get activeSince => _event?.detectedAt;
 
-  /// Events detected since the app started (shown in the notification).
-  int get eventCount => _events;
+  /// Events of this kind detected since the app started (shown in the
+  /// notification: "3 visits").
+  int countOf(ClipTrigger trigger) => _counts[trigger] ?? 0;
 
   /// True when the last detection was ignored because the phone is almost
   /// full (see [activity]'s `hasRoom`).
@@ -94,7 +95,7 @@ class EventRecorder extends ChangeNotifier {
       maxLength: timing.maxLength,
       thumbnail: thumbnail,
     );
-    _events++;
+    _counts[trigger] = countOf(trigger) + 1;
     // Keep the footage from the start of the clip until it is saved, even
     // if the event lasts longer than the buffer.
     timeline.keepFrom(this, start);

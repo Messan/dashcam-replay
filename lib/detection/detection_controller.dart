@@ -195,8 +195,9 @@ class DetectionController extends ChangeNotifier {
     if (!SegmentRecorder.useNative) return;
     final l = lookupAppLocalizations(_locale());
     final status = switch (mode) {
-      DetectionMode.motion => l.watchingStatus(events.eventCount),
-      DetectionMode.shock => l.shockStatus(events.eventCount),
+      DetectionMode.motion =>
+        l.watchingStatus(events.countOf(ClipTrigger.motion)),
+      DetectionMode.shock => l.shockStatus(events.countOf(ClipTrigger.shock)),
       DetectionMode.off => null,
     };
     if (status == _lastStatus) return;

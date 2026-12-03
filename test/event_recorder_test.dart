@@ -71,7 +71,8 @@ void main() {
     events.tick(at(170));
     expect(clips.saved, [(at(90), at(170), ClipTrigger.motion, thumb)]);
     expect(events.active, isFalse);
-    expect(events.eventCount, 1);
+    expect(events.countOf(ClipTrigger.motion), 1);
+    expect(events.countOf(ClipTrigger.shock), 0);
   });
 
   test('a long visit is cut every maxLength, the event goes on', () {
@@ -101,7 +102,7 @@ void main() {
       (at(-10), at(30)),
       (at(30), at(65)),
     ]);
-    expect(events.eventCount, 2);
+    expect(events.countOf(ClipTrigger.motion), 2);
   });
 
   test('keeps the event footage in the buffer while it lasts', () {
