@@ -4,7 +4,7 @@ How to use the app, and how to run it in each environment: on an Android
 phone, in a browser, on an iPhone, in the Android emulator, and from the
 source code.
 
-Version described: 0.5.1.
+Version described: 0.5.1. *Version française : [user-manual.fr.md](user-manual.fr.md).*
 
 ---
 
@@ -137,11 +137,11 @@ Each visit becomes a clip by itself:
 | Kept before the detection | 30 s (10 s, 1 min) | Taken from the buffer: the clip shows the visitor arriving |
 | Kept after the last motion | 2 min (30 s, 1 min, 5 min) | Recording goes on while it moves; a pause stays in the same clip |
 | Maximum clip length | 10 min (5, 20 min) | A longer visit is split into several clips |
+| Detection zone | Whole image | Only motion inside the rectangle counts |
 | Buffer length | 5 min | Watch mode has its own buffer length, separate from the car one: each mode remembers its own |
 
 The defaults suit slow animals like tortoises: they arrive slowly and stop
 often without leaving.
-| Detection zone | Whole image | Only motion inside the rectangle counts |
 
 Good to know:
 - A visitor that stays perfectly still for about **5 minutes** becomes
@@ -211,7 +211,7 @@ flowchart TD
 
 | Environment | Best for | Background recording | Clips kept after closing |
 |---|---|---|---|
-| Android app (APK) | real use in the car | ✅ | ✅ |
+| Android app (APK) | real use in the car, Watch mode | ✅ | ✅ |
 | Browser on a computer | trying it with a webcam | ❌ | ❌ |
 | Browser on a phone | quick test, iPhone users | ❌ | ❌ |
 | Android emulator | development and tests | ✅ | ✅ |
@@ -259,6 +259,7 @@ the microphone if you turn sound on in Settings).
 - **Memory:** the video is kept in the browser's memory (about 20 MB per
   minute in 720p). Prefer a 2-minute buffer on phones.
 - **Clips disappear** when the tab is closed or reloaded: export them.
+- No automatic detection in the browser.
 - The site updates automatically when a new version is published; reload the
   page to get it (Settings > About shows the version and commit).
 
@@ -284,7 +285,8 @@ available yet.
 
 ### Test version of the iPhone app (without a Mac)
 
-The current app can also be installed as a real iPhone app for testing:
+The current app can also be installed as a real iPhone app for testing. It
+offers shock detection (while the app is on screen) but not Watch mode yet.
 
 1. **Build:** GitHub → Actions → **Build iOS (unsigned IPA)** → **Run
    workflow** (about 5 minutes). Download the **dashcam-replay-ios**
@@ -431,6 +433,8 @@ Useful commands:
 | List recorded segments | `adb exec-out run-as com.okatana.dashcamreplay ls cache/segments` |
 | Exported videos | `adb shell ls "/sdcard/Movies/Dashcam Replay/"` |
 | Logs of the recorder | `adb logcat -s GaplessRecorder RecorderService` |
+| Try Watch mode | the **front** camera (Emulated) shows a moving image; the back camera's room is still |
+| Try shock detection | `adb emu sensor set acceleration 25:9.8:0`, then back to `0:9.81:0` |
 
 To look around in the VirtualScene: hold **Alt** and use the mouse and
 W/A/S/D keys in the emulator window.
@@ -464,6 +468,7 @@ that contain device paths with `MSYS_NO_PATHCONV=1`.
 | A time button stays grey | The buffer doesn't hold that much video yet: wait |
 | Watch mode saves too many clips (wind, shadows) | Lower the sensitivity, or draw a detection zone that leaves out moving plants and the sky |
 | Watch mode misses the visitor | Raise the sensitivity; check that the visitor isn't tiny in the image (move the phone closer); look at the meter while it passes |
+| Nothing is detected although things move | Did you tap **Start watching**? When the app opens, it is always "Not watching yet" |
 | "This phone's camera can't do motion detection while recording" | The camera can't send a third image stream; Watch mode isn't available on this phone |
 | 1080p looks like 720p | The camera doesn't offer 1080p for recording; the app falls back to the best size available |
 | The APK won't install | Allow "install unknown apps"; if it says "signed differently", uninstall the old version first (export clips before) |

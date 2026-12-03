@@ -49,7 +49,7 @@ Phase 3: everyday use.
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md): how the app works, for maintainers (diagrams, recipes for new features)
-- [docs/user-manual.md](docs/user-manual.md): using the app and running it on Android, in a browser, on iPhone, in the emulator
+- [docs/user-manual.md](docs/user-manual.md): using the app and running it on Android, in a browser, on iPhone, in the emulator ([French version](docs/user-manual.fr.md))
 
 ## Run
 
