@@ -12,5 +12,9 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // The gapless iPhone recorder (Phase 4), see RecorderPlugin.swift.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "RecorderPlugin") {
+      RecorderPlugin.register(with: registrar)
+    }
   }
 }

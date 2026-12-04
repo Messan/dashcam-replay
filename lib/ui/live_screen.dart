@@ -33,9 +33,14 @@ class LiveScreen extends StatefulWidget {
     required this.clips,
     required this.settings,
     required this.detection,
+    this.nativeCrashed = false,
   });
 
   final DetectionController detection;
+
+  /// iPhone: the new recorder crashed the app last time and was turned off
+  /// (told once, at start).
+  final bool nativeCrashed;
   final SegmentRecorder recorder;
   final RingBuffer buffer;
   final ClipStore clips;
@@ -67,6 +72,12 @@ class _LiveScreenState extends State<LiveScreen> {
     _lifecycle; // create it (late fields are created on first use)
     widget.recorder.addListener(_updateWakelock);
     widget.settings.addListener(_updateWakelock);
+    widget.recorder.addListener(_tellNativeFallback);
+    if (widget.nativeCrashed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _snack(AppLocalizations.of(context).iosRecorderCrashed);
+      });
+    }
     // Redraw every second so the clock and buffer counter tick.
     // `setState` tells Flutter "my data changed, call build() again".
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
@@ -85,9 +96,25 @@ class _LiveScreenState extends State<LiveScreen> {
     WakelockPlus.toggle(enable: on).catchError((_) {});
   }
 
+  /// iPhone: the new recorder couldn't start, the classic one is used.
+  String? _toldFallback;
+  void _tellNativeFallback() {
+    final reason = widget.recorder.nativeFallback;
+    if (reason == null || reason == _toldFallback || !mounted) return;
+    _toldFallback = reason;
+    _snack(AppLocalizations.of(context).iosRecorderFailed(reason));
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), duration: const Duration(seconds: 8)),
+    );
+  }
+
   @override
   void dispose() {
     _lifecycle.dispose();
+    widget.recorder.removeListener(_tellNativeFallback);
     widget.recorder.removeListener(_updateWakelock);
     widget.settings.removeListener(_updateWakelock);
     if (_wakelockOn) WakelockPlus.disable().catchError((_) {});

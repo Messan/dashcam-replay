@@ -17,10 +17,12 @@ enum RecorderStatus { idle, starting, recording, error }
 ///
 /// How the video is cut into segments depends on the platform:
 /// * Android: native gapless recorder (Kotlin, see [NativeCapture]);
+/// * iPhone: native gapless recorder too (Swift, same channels), unless
+///   turned off in the settings or after a failure: then the camera plugin;
 /// * browser: two overlapping recorders, no gap
 ///   (`lib/platform/segment_capture_web.dart`);
-/// * iPhone: camera plugin, stop + restart every [segmentLength], a small
-///   gap at each switch (a native recorder comes in Phase 4).
+/// * camera plugin (iPhone fallback): stop + restart every [segmentLength],
+///   a small gap at each switch.
 ///
 /// The camera and the sound come from [settings]; when they change, the
 /// recorder restarts by itself (the buffer keeps what was recorded).
@@ -37,12 +39,38 @@ class SegmentRecorder extends ChangeNotifier {
   final Duration segmentLength;
   final AppSettings settings;
 
-  /// Android uses the native recorder; other platforms the camera plugin.
+  /// The phones use the native recorder (Kotlin on Android, Swift on
+  /// iPhone); the browser, and the iPhone fallback, the camera plugin.
   static bool get useNative =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          (defaultTargetPlatform == TargetPlatform.iOS && _iosNative));
 
-  /// Motion detection in the image needs the native recorder (Android).
+  static bool get _isIos =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// iPhone: native recorder wanted (setting) and not failed in this run.
+  static bool _iosNative = true;
+  bool _iosNativeFailed = false;
+
+  /// Motion detection in the image needs the native recorder.
   static bool get supportsMotion => useNative;
+
+  /// Checks, before the app starts, whether the iPhone recorder crashed
+  /// the app last time (see [AppSettings.nativeStartPending]); if so it is
+  /// turned off. Returns true when that happened (to tell the user).
+  static Future<bool> checkNativeCrash(AppSettings settings) async {
+    if (!_isIos || !settings.nativeStartPending) return false;
+    await settings.setNativeStartPending(false);
+    await settings.setIosNativeRecorder(false);
+    return true;
+  }
+
+  String? _nativeFallback;
+
+  /// iPhone: why the classic recorder is used instead of the native one in
+  /// this run (the system's message), or null.
+  String? get nativeFallback => _nativeFallback;
 
   final _motion = StreamController<MotionSample>.broadcast();
 
@@ -133,6 +161,7 @@ class SegmentRecorder extends ChangeNotifier {
   String? _startedCamera;
   VideoQuality? _startedQuality;
   bool? _startedMotion;
+  bool? _startedIosNative;
 
   bool _stoppedByUser = false;
 
@@ -172,6 +201,8 @@ class SegmentRecorder extends ChangeNotifier {
     _startedCamera = settings.camera;
     _startedQuality = settings.quality;
     _startedMotion = _wantsMotion;
+    _startedIosNative = settings.iosNativeRecorder;
+    _iosNative = settings.iosNativeRecorder && !_iosNativeFailed;
     if (useNative) return _startNative();
     try {
       final cameras = await availableCameras();
@@ -221,6 +252,8 @@ class SegmentRecorder extends ChangeNotifier {
 
   Future<void> _startNative() async {
     final native = NativeCapture();
+    // iPhone crash guard: cleared when the first file arrives.
+    if (_isIos) await settings.setNativeStartPending(true);
     try {
       final started = await native.start(
         segmentLength: segmentLength,
@@ -228,7 +261,10 @@ class SegmentRecorder extends ChangeNotifier {
         audio: settings.recordSound,
         lines: settings.quality.lines,
         motion: _wantsMotion ? _motionConfig : null,
-        onSegment: buffer.add,
+        onSegment: (segment) {
+          if (_isIos) settings.setNativeStartPending(false);
+          buffer.add(segment);
+        },
         onMotion: _motion.add,
         onMotionUnavailable: () {
           _motionOn = false;
@@ -258,6 +294,18 @@ class SegmentRecorder extends ChangeNotifier {
       _setStatus(RecorderStatus.recording);
     } on PlatformException catch (e) {
       await native.stop();
+      if (_isIos) {
+        await settings.setNativeStartPending(false);
+        final denied = RegExp('permission', caseSensitive: false)
+            .hasMatch('${e.code} ${e.message}');
+        if (!denied) {
+          // The new iPhone recorder failed: use the classic one for now.
+          _iosNativeFailed = true;
+          _nativeFallback = e.message ?? e.code;
+          _setStatus(RecorderStatus.idle);
+          return start();
+        }
+      }
       _fail(e.message ?? e.code, code: e.code);
     }
   }
@@ -338,6 +386,7 @@ class SegmentRecorder extends ChangeNotifier {
     if (settings.recordSound == _startedSound &&
         settings.camera == _startedCamera &&
         settings.quality == _startedQuality &&
+        settings.iosNativeRecorder == _startedIosNative &&
         _wantsMotion == _startedMotion) {
       // Sensitivity or zone changed: no restart needed.
       final config = _motionConfig;
@@ -347,6 +396,11 @@ class SegmentRecorder extends ChangeNotifier {
         native.setMotionConfig(config).catchError((_) {});
       }
       return;
+    }
+    if (settings.iosNativeRecorder && _startedIosNative == false) {
+      // Turned back on: give the iPhone recorder another chance.
+      _iosNativeFailed = false;
+      _nativeFallback = null;
     }
     _restarting = () async {
       await stop();

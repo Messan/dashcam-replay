@@ -17,6 +17,8 @@
 	<string>Dashcam Replay</string>
 	<key>NSCameraUsageDescription</key>
 	<string>The camera records the road continuously so you can replay the last minutes.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Exported clips are saved to your photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Used only if you enable sound recording in the settings.</string>
 	<key>CFBundleExecutable</key>

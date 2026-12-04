@@ -865,6 +865,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear'**
   String get clear;
+
+  /// No description provided for @iosRecorderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New iPhone recorder'**
+  String get iosRecorderTitle;
+
+  /// No description provided for @iosRecorderSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No gaps between files, and Watch mode. Turn it off to go back to the classic recorder if recording has problems.'**
+  String get iosRecorderSubtitle;
+
+  /// No description provided for @iosRecorderCrashed.
+  ///
+  /// In en, this message translates to:
+  /// **'The new iPhone recorder stopped unexpectedly last time: the classic recorder is used. You can turn it back on in Settings.'**
+  String get iosRecorderCrashed;
+
+  /// No description provided for @iosRecorderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The new iPhone recorder could not start ({message}): the classic recorder is used for now.'**
+  String iosRecorderFailed(String message);
+
+  /// No description provided for @detectionMotionNeedsNative.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs the new iPhone recorder (Settings > Recording).'**
+  String get detectionMotionNeedsNative;
 }
 
 class _AppLocalizationsDelegate

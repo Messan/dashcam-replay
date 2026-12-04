@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -39,7 +40,9 @@ class SettingsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l.settings)),
       body: ListenableBuilder(
-        listenable: settings,
+        // The recorder too: whether Watch mode is possible depends on which
+        // recorder runs (iPhone).
+        listenable: Listenable.merge([settings, ?recorder]),
         builder: (context, _) => ListView(
           children: [
             _Section(l.sectionTimeButtons),
@@ -99,6 +102,14 @@ class SettingsScreen extends StatelessWidget {
               value: settings.recordSound,
               onChanged: settings.setRecordSound,
             ),
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
+              SwitchListTile(
+                secondary: const Icon(Icons.videocam_outlined),
+                title: Text(l.iosRecorderTitle),
+                subtitle: Text(l.iosRecorderSubtitle),
+                value: settings.iosNativeRecorder,
+                onChanged: settings.setIosNativeRecorder,
+              ),
             _Section(l.sectionDisplay),
             SwitchListTile(
               secondary: const Icon(Icons.screen_lock_landscape_outlined),
@@ -242,7 +253,9 @@ extension on SettingsScreen {
               title: Text(l.detectionMotion),
               subtitle: Text(motionHere
                   ? l.detectionSubtitleMotion
-                  : l.detectionMotionAndroidOnly),
+                  : !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+                      ? l.detectionMotionNeedsNative
+                      : l.detectionMotionAndroidOnly),
             ),
             if (shockHere)
               RadioListTile<DetectionMode>(

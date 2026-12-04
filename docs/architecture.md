@@ -5,7 +5,7 @@ It explains **what each part does, why it was built that way, and how the
 parts talk to each other**. Flutter concepts are explained the first time
 they appear, so a developer new to Flutter can follow.
 
-Version described: 0.5.2.
+Version described: 0.6.0.
 
 ---
 
@@ -52,9 +52,8 @@ flowchart LR
   CLIPS --> EXPORT[Export:<br/>gallery / download]
 ```
 
-It runs on **Android** (native recorder, the most complete version), in the
-**browser** (desktop and phone), and on **iPhone** (as a browser app today;
-the iPhone app is planned in Phase 4).
+It runs on **Android** and **iPhone** (native recorders: Kotlin and Swift,
+the most complete versions), and in the **browser** (desktop and phone).
 
 ---
 
@@ -195,11 +194,13 @@ It decides how to record depending on the platform:
 ```mermaid
 flowchart TD
   UI[LiveScreen] --> SR[SegmentRecorder]
-  SR -->|Android| NC[NativeCapture<br/>native_capture.dart]
+  SR -->|Android, iPhone| NC[NativeCapture<br/>native_capture.dart]
   NC <-->|MethodChannel / EventChannel| GR[GaplessRecorder.kt]
+  NC <-->|same channels| GS[GaplessRecorder.swift]
   SR -->|browser| WEB[segment_capture_web.dart<br/>2 overlapping MediaRecorders]
-  SR -->|iPhone app| IO[segment_capture_io.dart<br/>camera plugin, stop + restart]
+  SR -->|iPhone fallback| IO[segment_capture_io.dart<br/>camera plugin, stop + restart]
   GR --> SEG[Segment]
+  GS --> SEG
   WEB --> SEG
   IO --> SEG
   SEG --> RB[(RingBuffer.add)]
@@ -209,7 +210,8 @@ flowchart TD
 |---|---|---|
 | Android | Native: camera → encoder that never stops, file switched on a keyframe | none |
 | Browser | Two `MediaRecorder`s overlapping by 0.5 s | none (overlap removed at playback) |
-| iPhone app | `camera` plugin stopped and restarted every 5 s | a few hundred ms (to fix in Phase 4) |
+| iPhone app | Native (AVFoundation): every frame to one `AVAssetWriter`, a new writer every 5 s (always starts on a keyframe) | none |
+| iPhone fallback | `camera` plugin stopped and restarted every 5 s | a few hundred ms |
 
 ### What `SegmentRecorder` does
 
@@ -628,15 +630,17 @@ flowchart LR
 
 | Feature | Android app | Browser (computer) | Browser (phone) | iPhone app |
 |---|---|---|---|---|
-| Gapless recording | ✅ native | ✅ overlap | ✅ overlap | ⚠️ small gaps |
+| Gapless recording | ✅ native | ✅ overlap | ✅ overlap | ✅ native |
 | Sound | ✅ | ✅ | ✅ | ✅ |
 | Camera switch | ✅ | if 2 webcams | ✅ | ✅ |
 | Zoom 2× | if supported | ❌ usually | ✅ | ✅ |
 | Zoom 0.5× | ultra-wide phones | ❌ | ❌ | ❌ |
 | Background / screen off | ✅ | tab must stay open | ❌ | ❌ |
 | Clips survive restart | ✅ | ❌ | ❌ | ✅ |
-| Export | gallery | download | share sheet | ❌ (Phase 4) |
+| Export | gallery | download | share sheet | Photos |
 | Keep screen on | ✅ | ✅ | ✅ (recent browsers) | ✅ |
+| Watch mode | ✅ | ❌ | ❌ | ✅ (app on screen) |
+| Shock detection | ✅ | ❌ | ❌ | ✅ (app on screen) |
 
 ---
 
@@ -758,10 +762,54 @@ doesn't need to change.
 
 ---
 
+## 18b. The iPhone recorder (Phase 4)
+
+`ios/Runner/GaplessRecorder.swift` is the iPhone twin of
+`GaplessRecorder.kt`, behind the **same channels** (`RecorderPlugin.swift`,
+registered in `AppDelegate.swift`): `native_capture.dart` and everything
+above it work unchanged.
+
+```mermaid
+flowchart LR
+  CAM[AVCaptureSession] --> VO[AVCaptureVideoDataOutput<br/>YUV, turned portrait]
+  MIC[microphone] --> AO[AVCaptureAudioDataOutput]
+  VO --> TEX[FlutterTexture<br/>preview]
+  VO --> MD[MotionDetector.swift<br/>2 per second]
+  VO --> W[AVAssetWriter<br/>seg_n.mp4]
+  AO --> W
+  W -->|finished| EV[event 'segment' → Dart]
+```
+
+| Topic | How |
+|---|---|
+| Cutting files | Each frame goes to the current `AVAssetWriter`; when the file reaches 5 s (or the screen rotated), the next frame starts a new writer. A new writer always starts with a keyframe, so any frame can start a file: no gap |
+| Sound at a cut | The previous file stays open for the sound recorded before the cut, then is finished (at most 1 s later) |
+| Orientation | The camera connection turns images to **portrait**, never mirrored (front camera too), so `sensorOrientation` = 0 and `handlesRotation` = false: Dart's usual formulas apply. Each file gets a `transform` for the screen rotation at its start |
+| Screen rotation | Read from the window scene every 0.5 s (Android's convention: 90 = home side on the right) → `rotation` event + new file |
+| Times | Camera clock linked to wall-clock time at the first frame; re-linked after a pause (the clock stops while the phone sleeps) |
+| Background | iOS stops the camera: the file in progress is closed at its last frame, and recording resumes by itself on return (a gap in the buffer) |
+| Start reply | Sent with the **first image**, so its real size is known; no image in 5 s → error |
+| Motion | `MotionDetector.swift`: a line-by-line port of the Kotlin one (same numbers, wind filter), on the brightness plane of the recorded image (every 4th pixel); thumbnail via Core Image |
+| Export | `ClipExporter.swift`: `AVMutableComposition` of the segments, trimmed, exported without re-encoding, saved to **Photos** (permission "add only") |
+| Free space | `volumeAvailableCapacityForImportantUsage` |
+
+**Safety net** (the Swift code can't be run before reaching a tester's
+phone): Settings → Recording → **New iPhone recorder** (on by default)
+switches back to the camera plugin. If the native recorder fails to start,
+the plugin is used for this run with a message. If the app **dies** while
+starting it (`iosNativeStartPending` still set at the next launch, cleared
+by the first file), the setting is turned off by itself and the user is
+told.
+
+---
+
 ## 19. Known limitations and traps
 
-- **iPhone app** still uses the camera plugin with small gaps; a native
-  recorder (AVFoundation) is planned in Phase 4 and needs a Mac or cloud CI.
+- **iPhone app:** iOS doesn't allow the camera in the background; recording
+  (and Watch mode) pauses when the app leaves the screen or the screen
+  locks. The Swift code is only compiled on GitHub's macOS machines
+  (`build-ios.yml`) and tested on a real iPhone through Sideloadly: there is
+  no iOS simulator on Windows.
 - **Real-device testing:** heat, battery and aggressive battery savers
   (Xiaomi, Huawei, some Samsung modes) can only be checked on real phones.
 - **Browser memory:** segments and clips live in RAM (≈ 20 MB per minute in
@@ -787,8 +835,8 @@ doesn't need to change.
   one in the app's language ("Watching · 3 visits").
 - **Detection:** restarting the recorder (camera switch, quality, turning
   Watch mode on/off) ends the current visit (its clip is saved). Watch mode
-  is Android only (the browser and the iPhone plugin give no image stream
-  while recording). Night: phones see little without light. Motion
+  needs a native recorder (Android, iPhone): the browser and the iPhone
+  fallback plugin give no image stream while recording. Night: phones see little without light. Motion
   thresholds were tuned on the emulator; real scenes (grass in the wind,
   small animals far away) need real tests: the motion meter is there for
   that.

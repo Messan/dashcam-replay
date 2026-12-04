@@ -134,5 +134,11 @@
   "logCopied": "Journal copié : collez-le dans un message.",
   "logClear": "Effacer le journal",
   "logClearQuestion": "Effacer le journal de détection ?",
-  "clear": "Effacer"
+  "clear": "Effacer",
+
+  "iosRecorderTitle": "Nouvel enregistreur iPhone",
+  "iosRecorderSubtitle": "Pas de coupure entre les fichiers, et le mode Surveillance. Désactivez-le pour revenir à l'ancien enregistreur en cas de problème.",
+  "iosRecorderCrashed": "Le nouvel enregistreur iPhone s'est arrêté brutalement la dernière fois : l'ancien enregistreur est utilisé. Vous pouvez le réactiver dans les Réglages.",
+  "iosRecorderFailed": "Le nouvel enregistreur iPhone n'a pas pu démarrer ({message}) : l'ancien enregistreur est utilisé pour l'instant.",
+  "detectionMotionNeedsNative": "Nécessite le nouvel enregistreur iPhone (Réglages > Enregistrement)."
 }

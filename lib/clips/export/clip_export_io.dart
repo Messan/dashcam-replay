@@ -9,11 +9,12 @@ export 'export_ready.dart';
 
 const _channel = MethodChannel('dashcam/recorder');
 
-/// Android only for now (the iPhone app comes in Phase 4).
-bool get canExportClips => Platform.isAndroid;
+/// The phone apps (not desktop builds).
+bool get canExportClips => Platform.isAndroid || Platform.isIOS;
 
-/// Android: joins the clip's files into one MP4 in the gallery
-/// (Movies/Dashcam Replay), done by Kotlin (`ClipExporter.kt`).
+/// Joins the clip's files into one MP4 in the gallery: Android
+/// (Movies/Dashcam Replay, `ClipExporter.kt`) or iPhone (Photos,
+/// `ClipExporter.swift`).
 Future<ExportReady> prepareClipExport(Clip clip) async {
   try {
     final where = await _channel.invokeMethod<String>('exportClip', {

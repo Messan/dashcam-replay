@@ -32,7 +32,7 @@ ou 1m50** pour garder ce moment dans un clip. L'enregistrement continue
 pendant ce temps.
 
 Elle peut aussi enregistrer des clips **toute seule** (0.5.0) :
-- **Mode Surveillance** (Android) : le téléphone surveille une scène et
+- **Mode Surveillance** (Android, appli iPhone) : le téléphone surveille une scène et
   enregistre chaque « visite » quand quelque chose bouge : des animaux au
   jardin (tout a commencé avec un testeur qui filme des tortues), des
   oiseaux à la mangeoire, un animal de compagnie, une porte.
@@ -99,7 +99,7 @@ passées à l'écran (l'enregistrement continue en dessous). Touchez
 | Réglage | Ce qu'il fait |
 |---|---|
 | Boutons de temps | Enregistrer un clip (par défaut) ou ouvrir le replay |
-| Détection automatique | Désactivée (par défaut), quand quelque chose bouge (mode Surveillance, Android), ou lors d'un choc (voiture). Voir plus bas |
+| Détection automatique | Désactivée (par défaut), quand quelque chose bouge (mode Surveillance, Android et appli iPhone), ou lors d'un choc (voiture). Voir plus bas |
 | Durée de la mémoire | 2, 5, 10, 30 minutes ou 1 heure d'historique (navigateur : jusqu'à 10 minutes). 1 heure en 720p occupe environ 1,8 Go |
 | Qualité vidéo | 720p (par défaut) ou 1080p : plus net, mais des fichiers plus gros et un téléphone plus chaud |
 | Enregistrer le son | Désactivé par défaut (il enregistre aussi les passagers). L'autorisation du micro est demandée la première fois |
@@ -108,7 +108,7 @@ passées à l'écran (l'enregistrement continue en dessous). Touchez
 | Langue | Langue du téléphone (par défaut), English ou Français |
 | À propos | Version et commit (touchez pour voir le code), l'Instagram du salon |
 
-### Mode Surveillance : enregistrer chaque visite automatiquement (Android)
+### Mode Surveillance : enregistrer chaque visite automatiquement (Android, appli iPhone)
 
 Pour une scène où il ne se passe quelque chose que de temps en temps : des
 animaux au jardin, des oiseaux à la mangeoire, un animal de compagnie, une
@@ -173,6 +173,10 @@ Bon à savoir :
 - Certains téléphones anciens ne peuvent pas analyser l'image en
   enregistrant : un message le signale, et l'enregistrement continue
   normalement.
+- **iPhone :** iOS coupe la caméra quand l'appli quitte l'écran ou que
+  l'écran se verrouille ; gardez donc l'appli ouverte avec **Garder
+  l'écran allumé** (et le téléphone branché). Un téléphone Android peut
+  surveiller écran éteint.
 - Sur la jauge, une barre pâle derrière la barre colorée correspond aux
   mouvements que le filtre vent ignore.
 
@@ -341,9 +345,12 @@ sur un iOS récent ; le 0,5× n'est pas encore disponible.
 
 ### Version de test de l'appli iPhone (sans Mac)
 
-L'appli actuelle peut aussi être installée comme une vraie appli iPhone,
-pour les tests. Elle propose la détection de choc (tant que l'appli est à
-l'écran) mais pas encore le mode Surveillance.
+L'appli peut aussi être installée comme une vraie appli iPhone, pour les
+tests. Depuis la 0.6.0, elle a son propre enregistreur, comme l'appli
+Android : pas de coupure entre les fichiers, **mode Surveillance**,
+détection de choc, et clips exportés dans **Photos**. Elle n'enregistre
+que tant que l'appli est à l'écran (iOS n'autorise pas la caméra en
+arrière-plan).
 
 1. **Compilation :** GitHub → Actions → **Build iOS (unsigned IPA)** →
    **Run workflow** (environ 5 minutes). Téléchargez l'artefact
@@ -358,12 +365,17 @@ l'écran) mais pas encore le mode Surveillance.
    l'appareil → faire confiance au développeur.
 
 Avec un compte Apple gratuit, l'appli ne s'ouvre plus au bout de
-**7 jours** : réinstallez-la (les clips sont gardés). Cette version utilise
-encore le plugin caméra (une courte coupure à chaque segment) et arrête
-l'enregistrement quand l'écran se verrouille.
+**7 jours** : réinstallez-la (les clips sont gardés).
 
-Une vraie appli iPhone (enregistrement sans coupure) est prévue en
-Phase 4. La publier (TestFlight, App Store) nécessite un compte Apple
+**Si l'enregistrement se passe mal** (image noire, erreur, plantage) :
+Réglages → Enregistrement → désactivez **Nouvel enregistreur iPhone** pour
+revenir à l'ancien (courtes coupures toutes les 5 secondes, pas de mode
+Surveillance). L'appli le fait d'elle-même si le nouvel enregistreur
+n'arrive pas à démarrer ou a fait fermer l'appli ; un message le signale.
+Merci de raconter ce qui s'est passé (captures d'écran, modèle d'iPhone,
+version d'iOS).
+
+Publier l'appli (TestFlight, App Store) nécessite un compte Apple
 Developer (99 $/an).
 
 ---

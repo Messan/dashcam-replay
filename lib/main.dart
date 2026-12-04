@@ -22,18 +22,28 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = await AppSettings.load();
   final log = await DetectionLog.load();
-  runApp(DashcamApp(settings: settings, log: log));
+  // iPhone: did the new recorder crash the app last time?
+  final nativeCrashed = await SegmentRecorder.checkNativeCrash(settings);
+  runApp(DashcamApp(settings: settings, log: log, nativeCrashed: nativeCrashed));
 }
 
 /// The root widget. It creates the long-lived objects of the app (ring
 /// buffer, recorder, clip store) and hands them to the live screen.
 class DashcamApp extends StatefulWidget {
-  const DashcamApp({super.key, required this.settings, this.log});
+  const DashcamApp({
+    super.key,
+    required this.settings,
+    this.log,
+    this.nativeCrashed = false,
+  });
 
   final AppSettings settings;
 
   /// The detection log (loaded from storage in [main]).
   final DetectionLog? log;
+
+  /// See [SegmentRecorder.checkNativeCrash].
+  final bool nativeCrashed;
 
   @override
   State<DashcamApp> createState() => _DashcamAppState();
@@ -140,6 +150,7 @@ class _DashcamAppState extends State<DashcamApp> {
           clips: _clips,
           settings: widget.settings,
           detection: _detection,
+          nativeCrashed: widget.nativeCrashed,
         ),
       ),
     );

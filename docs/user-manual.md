@@ -31,7 +31,7 @@ When something happens, tap **15s, 30s, 1m or 1m50** to keep that moment as
 a clip. Recording continues while you do.
 
 It can also save clips **by itself** (0.5.0):
-- **Watch mode** (Android): the phone watches a scene and saves each
+- **Watch mode** (Android, iPhone app): the phone watches a scene and saves each
   "visit" when something moves: animals in the garden (it started with a
   tester filming tortoises), birds at a feeder, a pet, a door.
 - **Shock detection** (phone apps): in the car, a shock or a hard brake
@@ -92,7 +92,7 @@ underneath). Tap **Live** to come back.
 | Setting | What it does |
 |---|---|
 | Time buttons | Save a clip (default) or open replay |
-| Automatic detection | Off (default), when something moves (Watch mode, Android), or on a shock (car). See below |
+| Automatic detection | Off (default), when something moves (Watch mode, Android and iPhone app), or on a shock (car). See below |
 | Buffer length | 2, 5, 10, 30 minutes or 1 hour of history (browser: up to 10 minutes). 1 hour in 720p uses about 1.8 GB |
 | Video quality | 720p (default) or 1080p: sharper, but bigger files and a warmer phone |
 | Record sound | Off by default (it also records passengers). The microphone permission is asked the first time |
@@ -101,7 +101,7 @@ underneath). Tap **Live** to come back.
 | Language | Phone language (default), English or Français |
 | About | Version and commit (tap to see the code), the salon's Instagram |
 
-### Watch mode: saving each visit automatically (Android)
+### Watch mode: saving each visit automatically (Android, iPhone app)
 
 For a scene where something only happens from time to time: animals in the
 garden, birds at a feeder, a pet, a door.
@@ -160,6 +160,9 @@ Good to know:
 - Phones see poorly at night without light.
 - Some older phones can't analyse the image while recording: a message
   says so, and recording continues normally.
+- **iPhone:** iOS stops the camera when the app leaves the screen or the
+  screen locks, so keep the app open with **Keep screen on** (and the phone
+  plugged in). An Android phone can watch with the screen off.
 - On the meter, a faint bar behind the coloured one is movement the wind
   filter ignores.
 
@@ -314,8 +317,11 @@ available yet.
 
 ### Test version of the iPhone app (without a Mac)
 
-The current app can also be installed as a real iPhone app for testing. It
-offers shock detection (while the app is on screen) but not Watch mode yet.
+The app can also be installed as a real iPhone app for testing. Since
+0.6.0 it has its own recorder, like the Android app: no gap between files,
+**Watch mode**, shock detection, and clips exported to **Photos**. It
+records only while the app is on screen (iOS doesn't allow the camera in
+the background).
 
 1. **Build:** GitHub → Actions → **Build iOS (unsigned IPA)** → **Run
    workflow** (about 5 minutes). Download the **dashcam-replay-ios**
@@ -328,12 +334,16 @@ offers shock detection (while the app is on screen) but not Watch mode yet.
    developer.
 
 With a free Apple Account the app stops opening after **7 days**: install
-it again (clips are kept). This version still uses the camera plugin (a
-short gap at each segment) and stops recording when the screen locks.
+it again (clips are kept).
 
-A real iPhone app (with gapless recording) is planned for Phase 4.
-Publishing it (TestFlight, App Store) requires an Apple Developer account
-($99/year).
+**If recording misbehaves** (black image, error, crash): Settings →
+Recording → turn off **New iPhone recorder** to go back to the classic one
+(short gaps every 5 seconds, no Watch mode). The app does it by itself if
+the new recorder fails to start or made the app close; a message then says
+so. Please tell what happened (screenshots, iPhone model, iOS version).
+
+Publishing the app (TestFlight, App Store) requires an Apple Developer
+account ($99/year).
 
 ---
 

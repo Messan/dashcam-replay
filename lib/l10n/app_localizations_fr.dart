@@ -472,4 +472,24 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get clear => 'Effacer';
+
+  @override
+  String get iosRecorderTitle => 'Nouvel enregistreur iPhone';
+
+  @override
+  String get iosRecorderSubtitle =>
+      'Pas de coupure entre les fichiers, et le mode Surveillance. Désactivez-le pour revenir à l\'ancien enregistreur en cas de problème.';
+
+  @override
+  String get iosRecorderCrashed =>
+      'Le nouvel enregistreur iPhone s\'est arrêté brutalement la dernière fois : l\'ancien enregistreur est utilisé. Vous pouvez le réactiver dans les Réglages.';
+
+  @override
+  String iosRecorderFailed(String message) {
+    return 'Le nouvel enregistreur iPhone n\'a pas pu démarrer ($message) : l\'ancien enregistreur est utilisé pour l\'instant.';
+  }
+
+  @override
+  String get detectionMotionNeedsNative =>
+      'Nécessite le nouvel enregistreur iPhone (Réglages > Enregistrement).';
 }

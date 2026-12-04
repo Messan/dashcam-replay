@@ -91,6 +91,8 @@ class AppSettings extends ChangeNotifier {
   static const _kMaxClipMinutes = 'maxClipMinutes';
   static const _kZone = 'detectionZone';
   static const _kIgnoreWind = 'ignoreWind';
+  static const _kIosNativeRecorder = 'iosNativeRecorder';
+  static const _kNativeStartPending = 'iosNativeStartPending';
 
   /// The buffer lengths offered (minutes). The browser keeps the video in
   /// memory, so it stops at 10 minutes; phones store it as files.
@@ -130,6 +132,8 @@ class AppSettings extends ChangeNotifier {
   int _maxClipMinutes = 10;
   List<double>? _zone;
   bool _ignoreWind = true;
+  bool _iosNativeRecorder = true;
+  bool _nativeStartPending = false;
 
   TimeButtonAction get timeButtonAction => _timeButtonAction;
 
@@ -180,6 +184,15 @@ class AppSettings extends ChangeNotifier {
   /// scattered changes). On by default.
   bool get ignoreWind => _ignoreWind;
 
+  /// iPhone: use the gapless native recorder (Phase 4) rather than the
+  /// camera plugin. On by default; turned off by itself if it crashed.
+  bool get iosNativeRecorder => _iosNativeRecorder;
+
+  /// iPhone crash guard: true from the start of the native recorder until
+  /// its first file arrives. Still true at the next launch means the app
+  /// died while starting it.
+  bool get nativeStartPending => _nativeStartPending;
+
   static Future<AppSettings> load() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -219,7 +232,9 @@ class AppSettings extends ChangeNotifier {
         .._afterSeconds = choice(_kAfterSeconds, afterChoices, 120)
         .._maxClipMinutes = choice(_kMaxClipMinutes, maxClipChoices, 10)
         .._zone = _parseZone(prefs.getString(_kZone))
-        .._ignoreWind = prefs.getBool(_kIgnoreWind) ?? true;
+        .._ignoreWind = prefs.getBool(_kIgnoreWind) ?? true
+        .._iosNativeRecorder = prefs.getBool(_kIosNativeRecorder) ?? true
+        .._nativeStartPending = prefs.getBool(_kNativeStartPending) ?? false;
     } catch (_) {
       // Storage unavailable (e.g. private browsing): use defaults.
       return AppSettings._(null);
@@ -314,6 +329,19 @@ class AppSettings extends ChangeNotifier {
     _ignoreWind = value;
     notifyListeners();
     await _prefs?.setBool(_kIgnoreWind, value);
+  }
+
+  Future<void> setIosNativeRecorder(bool value) async {
+    _iosNativeRecorder = value;
+    notifyListeners();
+    await _prefs?.setBool(_kIosNativeRecorder, value);
+  }
+
+  /// No [notifyListeners]: nothing on screen depends on it.
+  Future<void> setNativeStartPending(bool value) async {
+    if (value == _nativeStartPending) return;
+    _nativeStartPending = value;
+    await _prefs?.setBool(_kNativeStartPending, value);
   }
 
   /// [value]: left, top, right, bottom (0..1), or null for the whole image.

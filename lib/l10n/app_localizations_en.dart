@@ -468,4 +468,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clear => 'Clear';
+
+  @override
+  String get iosRecorderTitle => 'New iPhone recorder';
+
+  @override
+  String get iosRecorderSubtitle =>
+      'No gaps between files, and Watch mode. Turn it off to go back to the classic recorder if recording has problems.';
+
+  @override
+  String get iosRecorderCrashed =>
+      'The new iPhone recorder stopped unexpectedly last time: the classic recorder is used. You can turn it back on in Settings.';
+
+  @override
+  String iosRecorderFailed(String message) {
+    return 'The new iPhone recorder could not start ($message): the classic recorder is used for now.';
+  }
+
+  @override
+  String get detectionMotionNeedsNative =>
+      'Needs the new iPhone recorder (Settings > Recording).';
 }

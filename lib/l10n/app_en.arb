@@ -187,5 +187,12 @@
   "logCopied": "Log copied: paste it in a message.",
   "logClear": "Clear the log",
   "logClearQuestion": "Clear the detection log?",
-  "clear": "Clear"
+  "clear": "Clear",
+
+  "iosRecorderTitle": "New iPhone recorder",
+  "iosRecorderSubtitle": "No gaps between files, and Watch mode. Turn it off to go back to the classic recorder if recording has problems.",
+  "iosRecorderCrashed": "The new iPhone recorder stopped unexpectedly last time: the classic recorder is used. You can turn it back on in Settings.",
+  "iosRecorderFailed": "The new iPhone recorder could not start ({message}): the classic recorder is used for now.",
+  "@iosRecorderFailed": {"placeholders": {"message": {"type": "String", "example": "The camera sent no image."}}},
+  "detectionMotionNeedsNative": "Needs the new iPhone recorder (Settings > Recording)."
 }

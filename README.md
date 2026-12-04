@@ -16,7 +16,7 @@ Phase 1 (prototype, pure Dart):
 Phase 2: gapless recording.
 - Android: native Kotlin recorder (Camera2 + MediaCodec), cutting MP4 segments on keyframes without ever stopping the encoder (`android/app/src/main/kotlin/.../GaplessRecorder.kt`)
 - Browser: two MediaRecorders overlapping by 0.5s
-- iPhone: still the camera plugin (small gap at each switch) until Phase 4
+- iPhone: still the camera plugin (small gap at each switch) until Phase 4 (0.6.0)
 
 Tester feedback round 1:
 - Fixed the very zoomed preview in phone browsers (iPhone)
@@ -49,6 +49,12 @@ Phase 3: everyday use.
 0.5.2: fewer false visits, and numbers to tune with.
 - **Ignore wind** (on by default): cells that keep flickering (leaves, grass) are ignored, and only one moving blob counts, not scattered spots
 - **Detection log** (Settings): each visit with how long it moved and how strong it was, plus what was ignored (wind, small movements, light changes), grouped per minute; **Copy** to send it in a message
+
+0.6.0 (Phase 4): the iPhone app gets its own recorder.
+- Native iPhone recorder (Swift, AVFoundation): gapless 5 s files, like Android, behind the same Dart interface
+- **Watch mode on iPhone** (app on screen), with the wind filter and the detection log
+- Export a clip to **Photos**
+- Safety net: Settings > Recording > New iPhone recorder (on by default) switches back to the classic recorder; it switches by itself if the new one fails or crashes
 
 ## Documentation
 
