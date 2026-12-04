@@ -4,7 +4,7 @@ How to use the app, and how to run it in each environment: on an Android
 phone, in a browser, on an iPhone, in the Android emulator, and from the
 source code.
 
-Version described: 0.5.1. *Version française : [user-manual.fr.md](user-manual.fr.md).*
+Version described: 0.6.0. *Version française : [user-manual.fr.md](user-manual.fr.md).*
 
 ---
 

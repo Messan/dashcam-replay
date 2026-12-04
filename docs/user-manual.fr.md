@@ -4,7 +4,7 @@ Comment utiliser l'appli, et comment la lancer dans chaque environnement :
 sur un téléphone Android, dans un navigateur, sur un iPhone, dans
 l'émulateur Android, et à partir du code source.
 
-Version décrite : 0.5.1. *English version: [user-manual.md](user-manual.md).*
+Version décrite : 0.6.0. *English version: [user-manual.md](user-manual.md).*
 
 ---
 
